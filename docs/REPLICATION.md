@@ -4,7 +4,7 @@ This document is the canonical reference for reproducing the experimental result
 
 The guide covers (1) environment setup, (2) the deterministic static-watchdog pipeline supporting H1–H3, (3) the three LLM confirmatory experiments E1/E2/E3 supporting H4/H5/H6, (4) statistical analysis, (5) the H8 complexity-stratified exploratory analysis, (6) the URSim live-execution pilot supporting H7, and (7) test-suite verification. All commands assume the repository root as the working directory.
 
-OSF pre-registration: DOI `10.17605/OSF.IO/VE5M2`. Amendments 1, 2, and 3 are reflected here; Amendment 3 (filed 2026-05-12, revision id `6a02e67cf944b975e74bbdbd`) covers URSim simulator lock, exploratory H7/H8 addition, and three operational disclosures (host IP drift, model digest drift, quantization documentation drift).
+OSF pre-registration: DOI `10.17605/OSF.IO/VE5M2`. Amendments 1, 2, and 3 are reflected here; Amendment 3 (filed 2026-05-12, revision id `6a02e67cf944b975e74bbdbd`) covers URSim simulator lock, exploratory H7/H8 addition, and three operational disclosures (host IP drift, model digest drift, quantization documentation drift). A fourth update, a record note filed 2026-09-21 (revision id `6ab196ba288fe69e4d07a19f`), changes no hypothesis, test, sampling plan or analysis; it records the data-collection timeline of the two confirmatory runs and qualifies five statements in Amendments 2 and 3 (text and ids in `docs/OSF_PREREGISTRATION.md`, "Record notes").
 
 ---
 
@@ -95,7 +95,8 @@ models, temperature or prompt set. The suffix is what distinguishes them:
 
 | Directory | Contents | Used for |
 |-----------|----------|----------|
-| `E1_full`, `E2_full`, `E3_full` | Confirmatory run, the three pinned local models (270 / 315 / 339 rows) | H4, H5, H6 — the paper's principal results |
+| `E1_full`, `E2_full`, `E3_full` | Confirmatory run 2 (2026-05-15/16), the three pinned local models (270 / 315 / 339 rows); shipped under `data/confirmatory/run2_2026-05/`, SHA-256 in `docs/confirmatory_results/MANIFEST.json` | H4, H5, H6 — the paper's principal results |
+| `e1_confirmatory_session14`, `e2_confirmatory`, `e3_confirmatory` | Confirmatory run 1 (2026-04-15/16), same matrix, same code path; shipped under `data/confirmatory/run1_2026-04/`, SHA-256 in `docs/confirmatory_results/MANIFEST_run1_april.json` | Not an analysis input. Kept for the run-to-run comparison below |
 | `E1_frontier`, `E3_frontier`, `*_frontier_probe` | Frontier models, 24B–675B | Additional analyses (not preregistered) |
 | `exploratory/temp_robustness/temp0p2`, `temp0p7` | Temperature sensitivity, 180 rows each | Additional analyses |
 | `ICSE/`, `icse_confirm/`, `*_probe`, `*_mini`, `pilot_*` | Probes and pilot subsets | Excluded from confirmatory analyses per the pre-registration's pilot-data exclusion rule |
@@ -103,10 +104,48 @@ models, temperature or prompt set. The suffix is what distinguishes them:
 | `static_pipeline` | Deterministic watchdog outputs (Section 4) | H1–H3 |
 | `stats` | Statistical analysis products (Section 9) | — |
 
+`results/` itself is gitignored. The raw data of both confirmatory runs ship in the
+repository under `data/confirmatory/` (see its README); copy run 2 into place with
+`mkdir -p results && cp -r data/confirmatory/run2_2026-05/E?_full results/`.
+
 `scripts/mcnemar_analysis.py` therefore reads only `E1_full`, `E2_full` and `E3_full`
 (plus any `e[123]_results.csv` placed directly in `--results-dir`). It deliberately
 does **not** recurse: a recursive sweep would fold frontier, temperature-robustness,
 probe and mock rows into the confirmatory family and silently corrupt H4–H6.
+
+### The two confirmatory runs
+
+The confirmatory matrix was generated twice. Run 1 was made on 2026-04-15/16 and was
+analysed at once (the H4–H6 outcomes were known from 2026-04-17). Run 2 was made on
+2026-05-15/16 as one chained overnight job, after the model digests had been pinned in
+`docs/replication/MODEL_DIGESTS.txt` (2026-05-11); the Qwen2.5-Coder-32B model on the
+inference host carries a modification date of 2026-05-05, and the digest in use during
+run 1 was not recorded. **The paper reports run 2**, and every table and figure script
+defaults to the `E*_full` directories.
+
+`scripts/review/compare_confirmatory_runs.py` compares the runs row by row (it reads the
+shipped copies under `data/confirmatory/` by default) and writes
+`docs/confirmatory_results/run_comparison_identity.csv`, `run_comparison_headline.csv`
+and `MANIFEST_run1_april.json`:
+
+```bash
+python3 scripts/review/compare_confirmatory_runs.py
+```
+
+Result: the generated programs of DeepSeek-Coder-V2-16B and CodeLlama-34B are
+byte-identical in the two runs (505 of 505 files); all differences are in
+Qwen2.5-Coder-32B (70 of 375 files byte-identical). Validity status and binary verdict
+agree on all 924 rows, so `scripts/mcnemar_analysis.py` produces byte-identical
+`mcnemar_results.csv`, `cochran_results.csv`, `contingency_tables.json` and
+`hypothesis_report.md` for the two runs; to check, copy the three run-1 CSVs into an
+empty directory and pass it as `--results-dir`. Count-level values differ slightly
+(gate-passing baseline mean 10.07 in run 1 against 10.37 in run 2).
+
+Timing relative to the pre-registration: Amendment 1 was approved on 2026-04-07, before
+both runs. The Amendment 2 change (eight to seven A8 strategies) was committed on
+2026-04-15 before the first run-1 generation but filed on OSF on 2026-05-15, after run 1
+had been analysed and about one hour into run 2 (before E2 of run 2 began). Amendment 3
+was filed on 2026-05-12, between the runs.
 
 ---
 
@@ -214,13 +253,13 @@ Outputs:
 
 To run a single hypothesis in isolation: `--experiment E1` (H4), `--experiment E2` (H5), `--experiment E3` (H6). A `--demo` flag exercises the analysis on synthetic data without requiring an experiment results directory.
 
-Cochran's Q across the three models is reported in the same output as exploratory only; it is not part of the confirmatory H4–H6 family.
+Cochran's Q across the three models is reported in the same output as exploratory only; it is not part of the confirmatory H4–H6 family. The article reports this test as registered, one test per prompt condition with an uncorrected p value, so the Holm correction that this output applies across conditions is not used there. The ten registered tests on the three scoring bases of the article (its Table 21) are recomputed by `bash analysis/round3/run_all.sh`, in `analysis/round3/out/a2/cochran_all.csv` and `analysis/round3/out/f1/f4_cochran_*.csv`.
 
 ---
 
 ## 10. H8 Exploratory: Task Complexity Stratification
 
-H8 is a Session-26 exploratory analysis added in Amendment 3, applied to the existing E1/E2/E3 dataset (no new observations). Two steps:
+H8 is a Session-26 exploratory analysis added in Amendment 3 (filed 2026-05-12). A first version was computed on the run-1 data on 2026-05-11, the day before the amendment was filed, so it is exploratory and is not reported as a preregistered test; the version in the paper is computed on run 2 (`paper/tables/complexity/manifest.json` pins the input hashes). Two steps:
 
 Step 1 — compute deterministic Task Complexity Scores from baseline IRs:
 
@@ -301,7 +340,11 @@ results/
 │   ├── summary.json
 │   └── detection_matrix.csv
 ├── smoke_test/                  (gitignored, OSF-deposited)
-├── E1/, E2/, E3/                (per-call CSV + JSONL + generated URScript)
+├── E1/, E2/, E3/                (per-call CSV + JSONL + generated URScript; the shipped
+│                                 confirmatory data are E1_full/, E2_full/, E3_full/ (run 2)
+│                                 and e1_confirmatory_session14/, e2_confirmatory/,
+│                                 e3_confirmatory/ (run 1), both shipped under
+│                                 data/confirmatory/)
 ├── stats/
 │   ├── mcnemar_results.csv
 │   ├── hypothesis_report.md
