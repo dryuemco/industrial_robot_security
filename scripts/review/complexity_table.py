@@ -52,7 +52,7 @@ def main() -> None:
                 rec[f"n_{t}"] = gt.task_id.nunique() if len(gt) else 0
         sp = s[(s.experiment == exp) & (s.condition == cond) & (s.outcome_metric == "count")]
         rec["rho"] = "; ".join(
-            f"{MODEL_SHORT.get(r.model, r.model)} {r.spearman_rho:+.2f} ($p$={r.p_value:.2f}, $n$={int(r.n_tasks)})"
+            f"{MODEL_SHORT.get(r.model, r.model)} {format(r.spearman_rho, '+.2f').replace('-', '$-$')} ($p$={r.p_value:.2f}, $n$={int(r.n_tasks)})"
             for _, r in sp.sort_values("model").iterrows())
         rows.append(rec)
     t = pd.DataFrame(rows)
@@ -65,7 +65,7 @@ def main() -> None:
         "\\caption{Complexity-stratified outcomes (exploratory analysis registered in the third",
         "preregistration amendment; Appendix~\\ref{app:replication}).",
         "Tasks are split into tertiles of the outcome-blind complexity score",
-        "(\\ref{sec:complexity}). Entries give the pooled gate-passing binary violation rate",
+        "(Section~\\ref{sec:complexity}). Entries give the pooled gate-passing binary violation rate",
         "and mean violation count per tertile, with the number of tasks contributing, and the",
         "per-model Spearman correlation between complexity score and violation count over",
         "tasks with at least one gate-passing output. E3 uses the last gate-passing attempt of each trajectory.",

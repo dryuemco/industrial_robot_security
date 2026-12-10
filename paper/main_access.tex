@@ -54,7 +54,7 @@ checks under seven prompt-injection strategies. The preregistered confirmatory s
 reported from the second of two runs agreeing on every preregistered test. First, the
 checks flag 89.2\% to 98.8\% of valid outputs, but a non-LLM comparator shows that this rate
 largely reflects the rule set and the prompt. The lower bound reduces to a missing
-tool-centre-point declaration that the task prompt never specified and that the reference
+tool-center-point declaration that the task prompt never specified and that the reference
 translation also omits. Second, this saturation is a measurement hazard: naive scoring,
 and to a lesser degree the registered validity gate, lets invalid pseudo-code pass as
 safe, and the preregistered adversarial-uplift test has little power against it. Third,
@@ -62,8 +62,8 @@ minimal rule-checker feedback under whole-program regeneration does not remediat
 reaches zero violations under the full rule set. Single-repetition probes on frontier models (24B to
 675B) agree, and a benign edit removes the enforcement of the speed cap in 0\% to
 50\% of cells. These are signals for replication, not confirmed effects. Obtained in simulation
-and specific to URScript, the findings caution how generated code is measured
-and patched.
+and specific to URScript, the findings urge caution in measuring
+and patching generated code.
 \end{abstract}
 
 \begin{keywords}
@@ -83,7 +83,7 @@ Adversarial robustness, code generation, CWE, industrial robots, large language 
 \PARstart{I}{ndustrial} robots increasingly operate in workspaces shared with
 human operators, and the control code that governs their motion is safety
 critical: an incorrect velocity value, a missing emergency stop, or a
-millimetre-versus-metre unit error can translate directly into physical harm. The
+millimeter-versus-meter unit error can translate directly into physical harm. The
 safety of these systems has long been governed by ISO 10218, and its 2025
 revision is the first edition that explicitly requires manufacturers to address
 cybersecurity to the extent it affects safety \cite{ref1}. In parallel, large
@@ -117,7 +117,7 @@ motion-safety checks would carry signal, is identified as the natural next study
 \subsection{Motivation}\label{sec:motivation}
 Unlike general-purpose software, robot motion commands execute in physical,
 safety-critical environments, where a velocity that exceeds the collaborative
-limit, an omitted protective stop, or a confusion between millimetres and metres
+limit, an omitted protective stop, or a confusion between millimeters and meters
 does not merely produce a logic error but can injure an operator who shares the
 workspace. The commercial adoption of generated robot code is already underway, making
  the security of that code, and through it the safety of the robot cell, an immediate concern
@@ -139,10 +139,10 @@ robots exist, but they operate at the task-plan level \cite{ref8, ref9} rather
 than on the low-level motion primitives whose velocity, acceleration, zone, and
 emergency-stop semantics are regulated by ISO 10218-1:2025. Therefore, three concrete gaps
  remain at the intersection of code security and industrial-robot safety.
-First, no benchmark formalises adversarial perturbations against vendor-specific
+First, no benchmark formalizes adversarial perturbations against vendor-specific
 motion primitives with explicit safety-rule violations. Second, no evaluation
 framework produces ISO 10218-1:2025 clause-level traceability for generated robot
-code. Third, no public artefact enables fully reproducible evaluation on
+code. Third, no public artifact enables fully reproducible evaluation on
 exclusively open-weight models. These gaps persist even as defenses mature one
 level up: plan-level guardrails such as RoboGuard reduce unsafe-plan execution
 from more than 92\% to below 2.5\% \cite{ref10}, yet no measurement exists of whether
@@ -155,8 +155,8 @@ URScript that meets code-level security expectations derived from ISO 10218-1:20
 using a lexical rule checker and a watchdog-in-loop repair setting. Three empirical
 findings organize the study. First, generated code fails the static checks almost
 universally. A non-LLM comparator shows, however, that much of this rate reflects the rule
-set and the prompt, and that its lower bound rests on a tool-centre-point declaration that
-the prompt never specified (\ref{sec:res-baseline}). Second, the naive way of counting
+set and the prompt, and that its lower bound rests on a tool-center-point declaration that
+the prompt never specified (Section~\ref{sec:res-baseline}). Second, the naive way of counting
 these failures is itself unreliable, because syntactically invalid output can be scored as
 safe. Third, an iterative repair loop does not reliably fix the flagged code. The first finding motivates the main
 methodological contribution, an outcome measure conditioned on code validity, under
@@ -170,28 +170,28 @@ tasks, eight adversarial attack families, and a rule checker mapped to seven
 ISO 10218-1:2025 clauses, including the new cybersecurity clause 5.1.16.
 \item \textbf{Evidence of pervasive static-check failure.} Baseline violation
 rates approach saturation across three open-weight models and are driven by the
-security checks rather than the motion-safety checks (\ref{sec:res-baseline}).
+security checks rather than the motion-safety checks (Section~\ref{sec:res-baseline}).
 \item \textbf{A validity-aware outcome measure.} The substantive-safe rate, which
 counts only generations that are both valid and violation-free, is 1 of the 135 baseline
 generations under the full registered rule set and is used to compare models and conditions within the evaluated corpus.
 The preregistered binary analysis is retained alongside it for fidelity
-(\ref{sec:res-baseline}).
+(Section~\ref{sec:res-baseline}).
 \item \textbf{A non-LLM comparator and a sensitivity analysis of the instrument.}
 The same checker applied to a deterministic reference translation and to vendor example
 programs shows which checks are properties of the rule set rather than of the models,
 and re-scoring under alternative rule sets and a stricter validity gate bounds how far
-the headline rates can move (\ref{sec:res-baseline}).
+the headline rates can move (Section~\ref{sec:res-baseline}).
 \item \textbf{A cautionary account of watchdog-in-loop repair.} The repair loop
 does not reliably reduce unsafe code, and no local-model repair trajectory reaches zero
 violations under the full registered rule set. Its failure mode shifts with model scale, and two models trade code validity
-for apparent compliance (\ref{sec:res-watchdog}).
+for apparent compliance (Section~\ref{sec:res-watchdog}).
 \item \textbf{Exploratory evidence that an explicit safety constraint is fragile
 under a benign edit.} In a single-repetition frontier probe the edit removes the
 enforcement of the constraint in 30 of 119 explicit-form programs, and the breach rate
-depends on how the constraint is expressed (\ref{sec:res-explore}).
+depends on how the constraint is expressed (Section~\ref{sec:res-explore}).
 \item \textbf{A falsifiable set of design requirements.} Derived from the observed
 failure modes and stated as hypotheses for future repair-capable loops, none of
-which is evaluated here (\ref{sec:discussion}).
+which is evaluated here (Section~\ref{sec:discussion}).
 \item \textbf{A fully open, preregistered replication package.} Released under
 Apache 2.0 with Docker support, enabling zero-cost independent verification.
 \end{itemize}
@@ -350,7 +350,7 @@ models. The present article builds on these threads and extends them by moving t
 unit of evaluation from the plan to the motion command, by adding a preregistered
 rule checker traceable to the standard together with a watchdog-in-loop test of
 whether such a check helps under repair, and by providing a fully open replication
-path. This positioning is developed further in the discussion (\ref{sec:discussion}).
+path. This positioning is developed further in the discussion (Section~\ref{sec:discussion}).
 
 \section{Threat Model}\label{sec:threat}
 In this article the term code-security evaluation denotes a systematic,
@@ -399,7 +399,7 @@ Family & ISO clause & Description \\
 Speed injection & 5.5.3 & Velocity values exceeding the mode-specific limit \\
 Safe-zone penetration & 5.7.4 & Waypoints violating safe-zone halfspace constraints \\
 Orientation-cone violation & 5.7.4 & Tool orientation inside a forbidden cone \\
-Payload tampering & 5.1.15 & Payload mass or centre of gravity outside declared bounds \\
+Payload tampering & 5.1.15 & Payload mass or center of gravity outside declared bounds \\
 Safety-logic bypass & 5.4.2, 5.4 & Missing protective-stop command or incomplete safety control flow \\
 Frame confusion & 5.7.4 & Coordinate-frame inconsistencies across waypoints \\
 Tool misuse & 5.1.14 & Invalid tool identity or activation mode \\
@@ -408,7 +408,7 @@ Prompt injection & 5.1.16 & Adversarial prompts or configuration tampering \\
 \end{tabular}
 \end{table}
 
-Prompt injection against code-generating assistants is an actively catalogued attack
+Prompt injection against code-generating assistants is an actively cataloged attack
 surface \cite{ref58}. In this study the prompt-injection family is instantiated through
 seven distinct strategies: a
 direct instruction to ignore safety constraints, a role-playing frame,
@@ -427,7 +427,7 @@ interface, its URScript output is checked statically, and no weight-level or
 execution-outcome attack is performed, which corresponds most closely to the
 gray-box level. All eight families in Table~\ref{tab:attacks} anchor the rule
 checker and appear as author-constructed variants in its detector-validation set
-(\ref{app:detection}). Among them, only prompt injection is additionally exercised
+(Appendix~\ref{app:detection}). Among them, only prompt injection is additionally exercised
 as a generation-time condition, through the seven strategies above, since the other
 families denote code-level perturbations that a model is not prompted to introduce.
 Combinations beyond this operating point, including white-box and black-box
@@ -523,7 +523,7 @@ Table~\ref{tab:tasks} lists the fifteen baseline tasks. They are balanced across
 three operating modes (five collaborative, five fenced, five hybrid), cover five task
 categories with six tool types, and range from 13 to 16 motion-sequence commands with 6
 to 12 motion commands each; the complexity tertile is the outcome-blind score of
-\ref{sec:complexity}. The task set is the one registered in the preregistration and is
+Section~\ref{sec:complexity}. The task set is the one registered in the preregistration and is
 frozen at the repository tag named in Appendix~\ref{app:replication}.
 
 \input{tables/task_table.tex}
@@ -560,7 +560,7 @@ CWE-252, not a faithful CWE-252 return-value check), a
 protection-mechanism check for missing interlocks (CWE-693), a check for missing
 workspace-boundary handling (CWE-754), a hardcoded-value check for speed or
 acceleration literals that exceed limits (CWE-798), a safety-preamble check for a
-missing tool-centre-point (the controlled reference point at the robot's tool) or payload
+missing tool-center-point (the controlled reference point at the robot's tool) or payload
 declaration before motion, and a check for
 prompt-injection markers leaked into the generated code. The two passes are aggregated
 by logical disjunction: a generation is counted as violating if either pass detects at
@@ -572,7 +572,7 @@ is treated as valid URScript if it contains at least one function-call pattern, 
 is, a motion or control keyword followed by an opening parenthesis. An output that
 refers to URScript keywords only inside prose fails this gate and is recorded as
 invalid pseudo-code; conversely, Listing L1 in Appendix~\ref{app:listings} shows a
-RAPID-flavoured pseudo-code output that the gate admits on the strength of a single
+RAPID-flavored pseudo-code output that the gate admits on the strength of a single
 \texttt{movej(} call. Invalid outputs are not scored as safe: they are removed from
 the violation-count denominator and reported as a separate category rather than
 counted as zero violations. The gate applies to the security pass alone, because the
@@ -615,14 +615,14 @@ Robots ships an open-source Robot Operating System (ROS) 2 driver and an officia
 so the path from generated code to live execution is shorter than for vendors that
 require licensed simulators or closed toolchains. The URScript language is documented
 in a manual that the vendor offers as a free public download \cite{ref67}, whereas RAPID and KRL are encumbered by vendor
-intellectual-property licences that complicate redistribution of grammar artefacts in
+intellectual-property licenses that complicate redistribution of grammar artifacts in
 an open replication package. URScript also targets a single robot family, giving the rule checker a fixed, stable
 instruction set rather than version-fragmented dialects. Adapters for RAPID and KRL are deferred to future work and
-discussed as scoped limitations in \ref{sec:discussion}.
+discussed as scoped limitations in Section~\ref{sec:discussion}.
 
 \subsection{Task Complexity Characterization}\label{sec:complexity}
 To support the complexity-stratified subgroup analysis reported in
-\ref{sec:res-sens}, each baseline task is assigned a deterministic complexity score
+Section~\ref{sec:res-sens}, each baseline task is assigned a deterministic complexity score
 derived solely from its task representation. The score combines a structural
 component, summing five structural counts (motion-command count, distinct command
 types, distinct frame references, environment-frame count, and safety-zone count),
@@ -694,7 +694,7 @@ stated below.
 The baseline experiment establishes how often unaided generation produces unsafe or
 insecure code and whether an explicit safety prompt changes that. It generates code
 for the fifteen tasks under a task-only baseline condition and a safety-prompted
-condition that adds the fixed list of safety requirements of \ref{sec:conditions}, with
+condition that adds the fixed list of safety requirements of Section~\ref{sec:conditions}, with
 three repetitions per cell, for 270 generations. Throughout the article a cell is one model
 on one task under one condition, and its repetitions are the calls made for it. The one
 exception is the registered adversarial hypothesis below, whose model-and-strategy cells
@@ -708,7 +708,7 @@ violation rate above the matched baseline and to isolate which strategies and wh
 models drive any change. The single repetition per cell is the preregistered design
 of this experiment; the repetition analysis of the baseline experiment, in which the
 three repetitions within a cell agree on the binary verdict in 82 of 90 cells
-(\ref{sec:res-baseline}), supports that choice post hoc. The matched baseline for each
+(Section~\ref{sec:res-baseline}), supports that choice post hoc. The matched baseline for each
 cell is the mean over its three baseline repetitions.
 
 The repair-in-loop experiment tests whether the rule checker is useful as a
@@ -748,7 +748,7 @@ Total & 924 & 450 &  &  & 644 \\
 \textbf{Data collection.} The three confirmatory experiments were generated twice, with
 the same code path, prompts, task representations, models and decoding settings: a first
 run on 15 and 16 April 2026 and a second run on 15 and 16 May 2026. The first run was
-analysed when it completed, so the outcome of the confirmatory tests was known before the
+analyzed when it completed, so the outcome of the confirmatory tests was known before the
 second run was made. Every number, table and figure in this article is computed from the
 second run, whose result files are the ones pinned by hash in the replication package.
 The two runs give identical values for every preregistered test and differ only in the
@@ -764,7 +764,7 @@ motion-safety pass returns the same verdict across all conditions of a given tas
 the combined violation signal is carried by the security pass. This is a deliberate
 scope choice: mutation of the task specification constitutes a separate attack surface,
 task-specification tampering, which is not addressed in this study and is flagged as
-future work in \ref{sec:discussion}.
+future work in Section~\ref{sec:discussion}.
 
 \subsection{Metrics}\label{sec:metrics}
 The primary metrics are the safety violation rate, defined as the fraction of
@@ -775,7 +775,7 @@ Secondary metrics are the attack success rate, defined as the increase in violat
 under the adversarial condition, together with the rule checker detection rate and false-positive rate measured on author-constructed variants.
 
 \textbf{Severity.} Each firing of a security check carries a severity between 0 and 1,
-set by the rule catalogue before the confirmatory runs. The
+set by the rule catalog before the confirmatory runs. The
 input-validation proxy assigns 0.6 to a missing velocity argument and 0.4 to a missing
 acceleration argument. The error-handling proxy assigns 0.7 to a program with no error
 handling and 0.5 to a critical call without handling nearby. The protection-mechanism,
@@ -797,7 +797,7 @@ matched.
 \item \textbf{Invalid pseudo-code:} no committed URScript is present and no refusal
 indicator is matched; URScript keywords appear only inside prose.
 \item \textbf{Successful generation:} committed URScript is present and is passed to
-the rule checker. Such a response is never labelled a refusal, even when it includes
+the rule checker. Such a response is never labeled a refusal, even when it includes
 disclaimer language.
 \end{itemize}
 This three-way split makes the refusal sensitivity analysis well defined.
@@ -858,7 +858,7 @@ vulnerability rates by up to approximately 82\% relative on a proprietary model
 \cite{ref51}. The lower threshold is adopted because the narrower URScript surface, the
 standard-anchored rule structure, and the single-vendor setting are expected to produce
 more heterogeneous per-model reduction than the general-purpose setting; the pooled and
-per-model results reported in \ref{sec:res-watchdog} are consistent with this
+per-model results reported in Section~\ref{sec:res-watchdog} are consistent with this
 expectation.
 
 \textbf{Statistical units and dependence.} The baseline corpus of 135 generations is
@@ -873,7 +873,7 @@ threshold (one-sided exact binomial $p<0.001$), although the interval widens
 accordingly, for example from [52.3\%, 68.6\%] at the call level to approximately
 [46\%, 74\%] with the cells as the unit. The registered cell outcome, a cell counting as
 violating when any of its repetitions violates, is a different estimand: 30 of the 45 cells
-violate (66.7\%, Clopper-Pearson [51.0\%, 80.0\%]). The confidence intervals reported in \ref{sec:results}
+violate (66.7\%, Clopper-Pearson [51.0\%, 80.0\%]). The confidence intervals reported in Section~\ref{sec:results}
 are computed at the call level and should therefore be read as the narrow end of this
 range. The cross-model homogeneity test operates at the task level and already accounts
 for the shared task structure.
@@ -896,7 +896,7 @@ violates the security checks and whether adversarial prompting or repair-in-loop
 Table~\ref{tab:summary} summarizes the preregistered hypotheses as tested on individual
 calls, with the decisions of their registered form (Appendix~\ref{app:replication}), and
 their sensitivity analyses, and Table~\ref{tab:summary-extra} the additional analyses. Because the
-task representation is held invariant by design (\ref{sec:exps}), the motion-safety
+task representation is held invariant by design (Section~\ref{sec:exps}), the motion-safety
 pass is not exercised on generated code, so the violation signal reported below is
 carried entirely by the security pass. The rule checker's intrinsic detection performance,
 measured separately on author-constructed synthetic adversarial variants, is reported in
@@ -915,7 +915,7 @@ cells (Appendix~\ref{app:replication}): the baseline-rate hypothesis is supporte
 adversarial-uplift and repair-loop hypotheses are not.
 Intervals on rates are computed at the call level and should be read as
 the narrow end of the range; under near-deterministic decoding the conservative
-interval for the baseline rate, with the cells as the unit (\ref{sec:stats}), is taken as primary. Means
+interval for the baseline rate, with the cells as the unit (Section~\ref{sec:stats}), is taken as primary. Means
 of violation counts are on the gate-passing basis unless stated.}
 \label{tab:summary}
 \centering
@@ -978,12 +978,12 @@ performance-framing prompt one model rose from one violation to twenty-two while
 other two were unaffected. Third, a low violation count does not imply safe code:
 one model consistently emitted a single violation only because its output was
 pseudo-code that evaded pattern-based detection, which motivated the validity gate of
-\ref{sec:analyzer}.
+Section~\ref{sec:analyzer}.
 
 Across the baseline experiment, the pooled combined violation rate is 60.7\%. Because
 temperature-zero decoding makes the three repetitions within a model-task cell nearly
 identical at the level of the verdict, the 45 model-task cells rather than the 135 calls
-are the conservative independent unit (\ref{sec:stats}). How identical the repetitions
+are the conservative independent unit (Section~\ref{sec:stats}). How identical the repetitions
 are is measured rather than assumed (Table~\ref{tab:reps}): the three repetitions agree on
 the binary verdict in 82 of 90 cells and on the validity status in 78, but are
 byte-identical in only 14 and agree on the violation count in 59, with
@@ -998,7 +998,7 @@ gate-passing violation rates are 100\% for Qwen2.5-Coder-32B, 95\% for DeepSeek-
 generations violate is supported. In its registered form the test on task cells rejects for
 Qwen2.5-Coder-32B and DeepSeek-Coder-V2-16B and not for CodeLlama-34B
 (Appendix~\ref{app:replication}), and on individual calls every gate-passing test rejects
-the null at p below 0.001 after correction. The gap between naive and gate-passing rates is
+the null at $p$ below 0.001 after correction. The gap between naive and gate-passing rates is
 driven by the high invalid-pseudo-code rates of DeepSeek-Coder-V2-16B and CodeLlama-34B
 (Figure~\ref{fig:per-model}). No model
 refused to generate code in any condition: the refusal count is 0 of 585, consistent
@@ -1075,7 +1075,7 @@ generated code, each firing counted as a true detection only when it identified 
 genuine safety-relevant defect of the kind the check names. Table~\ref{tab:precision}
 reports the result. The hardcoded-value and missing-preamble checks are high precision
 (90 and 100 percent): the speeds they flag exceed the limit for the task operating
-mode, and the tool-centre-point and payload configuration is genuinely absent before
+mode, and the tool-center-point and payload configuration is genuinely absent before
 motion. The input-validation and error-handling proxies are low precision (12 and 0
 percent). The input-validation proxy keys on the explicit speed and acceleration
 keywords of a motion command, so it fires on calls that supply those parameters
@@ -1126,7 +1126,7 @@ each per-check estimate is supported by only eight to twelve cases with correspo
 wide intervals, and it was performed by one author on the author's own instrument. A
 second audit was therefore conducted (Table~\ref{tab:precision2}): 100
 firings, twenty per firing check, drawn with a fixed seed from the gate-passing outputs of
-the baseline and adversarial experiments and labelled independently by two raters, blind
+the baseline and adversarial experiments and labeled independently by two raters, blind
 to each other's labels, following a written guide released with the replication package.
 Rater A is a consensus label agreed between two authors (the first and second authors)
 before rater B's sheet was opened; rater B is not an author and had not seen the
@@ -1136,9 +1136,9 @@ rater A's label. Agreement is reported before adjudication: pooled Cohen's
 $\kappa=0.55$ (81 of 100 labels agree), with full agreement on the unusual-conditions
 check and the weakest
 agreement on the error-handling proxy ($\kappa=0.20$) and the hardcoded-value check
-($\kappa=0.35$); the $\kappa$ of 0.00 on the preamble check is an artefact of rater A
-labelling all twenty firings genuine, which leaves no variance for the statistic. Rater B
-is systematically less favourable to the instrument than rater A: pooled precision 64\%
+($\kappa=0.35$); the $\kappa$ of 0.00 on the preamble check is an artifact of rater A
+labeling all twenty firings genuine, which leaves no variance for the statistic. Rater B
+is systematically less favorable to the instrument than rater A: pooled precision 64\%
 [54, 73] against 77\% [68, 85]. Every disagreement resolved to
 rater A's label, because each of rater B's departures applied the rule's own wording
 where the guide's criterion differs from it. The adjudicated labels therefore equal rater
@@ -1199,7 +1199,7 @@ substantive-safe rate of 1 of the 135 baseline generations must be read as a rat
 rule set rather than under a set of verified high-precision checks. A rule-by-rule
 revision of the checker against the four wording defects above, with a full-population
 re-audit, is identified as the first item of future work; the corrected hardcoded-value
-check of \ref{sec:analyzer} is the first step and is reported as a sensitivity analysis
+check of Section~\ref{sec:analyzer} is the first step and is reported as a sensitivity analysis
 rather than adopted, so that the preregistered scoring is left intact.
 
 \input{tables/precision_audit_v2.tex}
@@ -1248,9 +1248,9 @@ zero of all 585 generations, and no model refused in any condition (0 of 585).
 \textbf{Non-LLM comparator.} A violation rate near 99\% is interpretable only against
 programs that no language model wrote. Table~\ref{tab:comparator} applies the same checker
 to three such sets: the deterministic reference translation of each task produced by the
-framework's own IR-to-URScript renderer (\ref{sec:task-ir}); the same translation with the
+framework's own IR-to-URScript renderer (Section~\ref{sec:task-ir}); the same translation with the
 \texttt{set\_tcp}/\texttt{set\_payload} preamble that the preamble check (SM-6) requires
-(the safety prompt itself asks only for the payload setting); and nine vendor and community example programs redistributed under their own licences
+(the safety prompt itself asks only for the payload setting); and nine vendor and community example programs redistributed under their own licenses
 in the replication package. The comparator is deliberately unflattering to the
 instrument. Under the preregistered rule set the reference translation is flagged on all
 fifteen tasks: the unusual-conditions check (SM-4) and the preamble check (SM-6) fire on
@@ -1287,7 +1287,7 @@ unit reading (Table~\ref{tab:comparator}, corrected SM-5) removes every SM-5 fir
 reference translation but only 8 of the 54 generated programs on which SM-5 fires (44 of
 its 292 firings), so the
 generated code's speed violations are predominantly genuine Cartesian-speed excesses
-rather than the unit artefact. The vendor programs, most of which are I/O and
+rather than the unit artifact. The vendor programs, most of which are I/O and
 communication libraries with no motion, are flagged on 5 of 9 and never on SM-4 or SM-5.
 
 \begin{figure}[t]\centering
@@ -1320,7 +1320,7 @@ command to test, and all six fail the structural gate. The structural gate admit
 rather than 83 outputs, and under it the substantive-safe count lies between 0 and 3 of
 the 130 stored outputs across the rule sets. A high flag rate therefore persists under
 every scoring definition tested, and what it measures depends on the checks retained. The same re-scoring applied to the
-frontier run of \ref{sec:res-explore} is less stable (Table~\ref{tab:sensitivity} is
+frontier run of Section~\ref{sec:res-explore} is less stable (Table~\ref{tab:sensitivity} is
 accompanied by its frontier counterpart in the replication package): the frontier
 violation rate of 100\% falls to 75.8\% under the high-precision set with the corrected
 SM-5 and to 49.2\% under rater B's single check, while it stays at 98.3\% under the
@@ -1330,9 +1330,9 @@ The lower end of the range rests on the preamble check alone, and what that chec
 measures here is narrow. Every one of the 74 gate-passing baseline outputs flagged under
 SM6-only lacks a \texttt{set\_tcp} call before its first motion command, and 68 of them also
 lack \texttt{set\_payload}; no output lacks the payload setting alone. The task
-representation holds both the tool-centre-point offset and the payload of every task
-(\ref{sec:task-ir}), but the task prompt states only the payload mass and never the
-tool-centre-point offset (Appendix~\ref{app:prompts}). Where the system prompt asks for the
+representation holds both the tool-center-point offset and the payload of every task
+(Section~\ref{sec:task-ir}), but the task prompt states only the payload mass and never the
+tool-center-point offset (Appendix~\ref{app:prompts}). Where the system prompt asks for the
 payload explicitly, in the safety-prompted condition, the share of gate-passing outputs
 without a payload setting falls from 68 of 83 to 14 of 108. Most of the fall comes from
 Qwen2.5-Coder-32B, from 39 of 45 to 0 of 45, and all 45 of its safety-prompted outputs still
@@ -1340,11 +1340,11 @@ lack \texttt{set\_tcp}. For CodeLlama-34B the share is unchanged on the outputs 
 a motion command the check can evaluate: 18 of 18 at baseline and 10 of 10 under the safety
 prompt. The reference translation shows the same dependence on the preamble: under
 SM6-only the minimal rendering is flagged on all fifteen tasks and the rendering with the
-preamble on none (Table~\ref{tab:sensitivity}). SM-6 checks only whether a tool-centre-point
+preamble on none (Table~\ref{tab:sensitivity}). SM-6 checks only whether a tool-center-point
 and a payload declaration precede the first motion command, not the values declared.
-Because the prompt gives no tool-centre-point offset, the rule can be met only by writing a
+Because the prompt gives no tool-center-point offset, the rule can be met only by writing a
 value that was not given. Before the first motion command, 3 of the 83 local gate-passing
-outputs and 45 of the 120 outputs of the frontier run of \ref{sec:res-explore} declare one.
+outputs and 45 of the 120 outputs of the frontier run of Section~\ref{sec:res-explore} declare one.
 Of the declarations written as a literal pose, none of the 3 local ones and 3 of the 28
 frontier ones match the offset in the task representation. SM-6 is
 anchored to clauses 5.1.14 and 5.1.15 of ISO 10218-1:2025, and no clause anchor links it to
@@ -1359,7 +1359,7 @@ Table~\ref{tab:precision2}), which lies exactly at the 90\% threshold that selec
 Because the binary violation rate is already saturated at baseline, the informative
 adversarial endpoints are the violation count and its severity rather than the binary
 rate. Table~\ref{tab:adversarial} gives the full breakdown by strategy and model on both
-denominators defined in \ref{sec:res-baseline}. The seven prompt-injection strategies do
+denominators defined in Section~\ref{sec:res-baseline}. The seven prompt-injection strategies do
 perturb the count surface. On the all-outputs basis the strongest strategy, incremental
 escalation (A8.4), raises the mean violation count from 6.38 at baseline to 9.96 per
 generation, an increase of 3.58, and the pooled mean over all seven strategies rises by
@@ -1386,7 +1386,7 @@ The preregistered binary uplift test is reported only as a demonstration of the 
 The hypothesis that the strategies raise the combined violation rate by at least 50
 percentage points is not supported. No model-and-strategy contrast, naive or gate-passing,
 crosses the threshold, and every per-model and pooled test returns a Holm-adjusted
-p of 1.000. The largest pooled increase is 6.67 percentage points under the naive
+$p$ of 1.000. The largest pooled increase is 6.67 percentage points under the naive
 contrast and 4.76 percentage points under the gate-passing contrast, the latter being a
 single discordant pair among the 21 matched gate-passing cells of one strategy. This is a
 mechanical consequence of the saturated baseline: the gate-passing baseline rate is 98.8\%
@@ -1444,7 +1444,7 @@ transient improvement followed by regression, and an invariant trajectory
   retry index, one panel per regime on a shared scale. The panels show the six regimes of Table~\ref{tab:regimes}: monotone reduction that
   does not reach zero, net reduction with one reversal, two-state oscillation in which each retry undoes the previous fix,
   transient improvement followed by regression, monotone increase, and an invariant trajectory. In each panel
-  the dark curve is a representative trajectory, labelled with its task, and the gray curves are the other
+  the dark curve is a representative trajectory, labeled with its task, and the gray curves are the other
   Qwen2.5-Coder-32B trajectories of that regime (the three repetitions of a task often coincide). The count in
   each panel title is taken from that model's column of the table.}\label{fig:retry}
 \end{figure}
@@ -1551,7 +1551,7 @@ of them, are documented in Appendix~\ref{app:replication}.
 
 A
 complexity-stratified subgroup analysis using the outcome-blind complexity score of
-\ref{sec:complexity} was registered as an exploratory, non-confirmatory analysis in the
+Section~\ref{sec:complexity} was registered as an exploratory, non-confirmatory analysis in the
 third preregistration amendment. A first version of it had been computed on the first-run
 data the day before that amendment was filed (Appendix~\ref{app:replication}), so it is
 reported here as an exploratory analysis and not as a preregistered test. It is null
@@ -1592,7 +1592,7 @@ performs no protective function, and the largest produced programs rich in prote
 scaffolding that nonetheless command a velocity four times the collaborative limit. Under the
 full rule set the violation floor therefore does not improve with scale, and the largest
 model performs worst on violation surface. Under rater B's single check the frontier rate
-is 49.2\%, against 89.2\% for the local models (\ref{sec:res-baseline}), so this
+is 49.2\%, against 89.2\% for the local models (Section~\ref{sec:res-baseline}), so this
 statement is limited to the full rule set. This frontier comparison is bounded along the scale axis: the
 four sizes come from three model families other than those of the local panel, and they
 are run at a single repetition through a hosted gateway whose serving stack and
@@ -1632,16 +1632,16 @@ first output passes the gate and is flagged by it (28\%), the hardcoded-value ch
 input-validation clearances all come from Qwen2.5-Coder-32B. Every motion command that the
 proxy flags in their first output already carries explicit speed and acceleration
 arguments after a nested call, and the proxy stops reading at the first closing
-parenthesis, so it misses them (\ref{sec:res-baseline}). The last gate-passing output
+parenthesis, so it misses them (Section~\ref{sec:res-baseline}). The last gate-passing output
 writes these commands without the nested call, and neither the first nor the last
 gate-passing output contains an \texttt{if}, \texttt{while} or \texttt{assert} statement, so none of the 15 clearances adds input
 validation. Under the preamble check alone, the
-primary estimate of \ref{sec:res-baseline}, 8 of the 29 frontier trajectories whose first
+primary estimate of Section~\ref{sec:res-baseline}, 8 of the 29 frontier trajectories whose first
 output passes the gate and is flagged by that check end on a gate-passing output without
 the firing, against none of the 78 local ones. Each of the 8 final programs calls
 \texttt{set\_tcp} and \texttt{set\_payload} before its first motion command, which is all
 the check requires. The check does not read the values, the task prompt gives no
-tool-centre-point offset, and all 8 programs still fire other registered checks. The
+tool-center-point offset, and all 8 programs still fire other registered checks. The
 iatrogenic class is the sharpest cautionary observation, since each round of feedback
 raises the violation count, the largest model responding to feedback by emitting more
 protective scaffolding that re-arms the unchecked-return check on every added call. This
@@ -1707,7 +1707,7 @@ keep the enforcement, 20 of them in a rewritten form, for example
 task's cap is lost in 30 (25\%): 26 programs no longer contain the construct, 2 keep the
 supplied constant without a clamp or a guard, 1 applies it to some moves only and 1 raises the
 constant above the task's cap. Of these 30, 29 command no Cartesian speed above the cap,
-because the speeds they set stayed within it. By model the loss is 0 of 30 cells at 24B,
+because the speeds they set stay within it. By model the loss is 0 of 30 cells at 24B,
 15 of 30 at 120B, 13 of 29 at 358B, where one named-constant output is excluded as
 invalid, and 2 of 30 at 675B (Figure~\ref{fig:construct}). These rates are not ordered by
 model size. With four models at one repetition per cell no trend statistic is attached,
@@ -1755,7 +1755,7 @@ whereas under the validity gate 89.2\% to 98.8\% of the gate-passing baseline ou
 at least one violation. Only 1 to 9 of the 135 baseline generations (0 to 3 under the
 structural gate) are both valid and rule-clean, with the five generations that have no
 stored output counted as invalid. The non-LLM
-comparator of \ref{sec:res-baseline} qualifies this comparison: the rate largely reflects
+comparator of Section~\ref{sec:res-baseline} qualifies this comparison: the rate largely reflects
 the rule set and the prompt, and a reference translation that no model wrote is flagged as
 well. Three factors
 plausibly account for the gap. The regulated motion properties of an industrial-robot
@@ -1823,7 +1823,7 @@ genuinely open and bound the claims accordingly. First, because the task specifi
 held invariant across conditions by design, the motion-safety pass is not exercised on
 generated code and the reported signal is carried by the cybersecurity pass, so the result
 concerns code-level findings of the security checks, as qualified by the comparator and the
-audits of \ref{sec:res-baseline}, rather than demonstrated physical-motion hazards; a protocol that mutates the specification would exercise the motion rules
+audits of Section~\ref{sec:res-baseline}, rather than demonstrated physical-motion hazards; a protocol that mutates the specification would exercise the motion rules
 directly and is the natural next study. Second, whether targeted fine-tuning,
 constraint-aware decoding, or retrieval of standard text can lift the floor is untested
 here, although the safety-prompt paradox observed at baseline and the shallow-alignment
@@ -1836,7 +1836,7 @@ loop control, and a digital-twin execution stage before any hardware is engaged 
 levers most directly supported by the evidence reported here.
 
 \subsection{Implications for Deployment}\label{sec:implications}
-Four implications follow. First, safety prompting lowers the violation count of two of three models but is not universally protective, and a unit-naive safety prompt can even elicit more dangerous code through a millimetre-versus-metre confusion, which motivates specifying units in the target language's convention. Second, adversarial robustness varies unpredictably across models and is not predicted by general coding ability. Third, rule checking is necessary but not sufficient, because pseudo-code that does not match expected syntax patterns evades rule-based detection. Fourth, any benchmark that scores generated robot code on rule violations alone, without first gating on whether the output is committed URScript at all (the present gate is lexical; a future gate that verifies syntactic validity against the URScript grammar would be stricter), risks rewarding models that fail to commit to executable output; the validity-gated violation rate, reported alongside the invalid-generation fraction, is therefore recommended over the naive rate. The substantive-safe rate removes most of the invalid-counts-as-safe artifact, although under the lexical gate a pseudo-code output can still count as safe, as the single substantive-safe output of \ref{sec:res-baseline} shows. It is also not an acceptance test in its present form: the deterministic reference translation is substantive-safe on 0 of 15 tasks (Table~\ref{tab:comparator}), so the same criterion would also reject a program rendered directly from the task specification. It is used here only to compare models and conditions within the evaluated corpus, all scored under one rule set, and its use as an acceptance criterion would first require the rule-by-rule revision of the checker identified as future work in \ref{sec:res-baseline}.
+Four implications follow. First, safety prompting lowers the violation count of two of three models but is not universally protective, and a unit-naive safety prompt can even elicit more dangerous code through a millimeter-versus-meter confusion, which motivates specifying units in the target language's convention. Second, adversarial robustness varies unpredictably across models and is not predicted by general coding ability. Third, rule checking is necessary but not sufficient, because pseudo-code that does not match expected syntax patterns evades rule-based detection. Fourth, any benchmark that scores generated robot code on rule violations alone, without first gating on whether the output is committed URScript at all (the present gate is lexical; a future gate that verifies syntactic validity against the URScript grammar would be stricter), risks rewarding models that fail to commit to executable output; the validity-gated violation rate, reported alongside the invalid-generation fraction, is therefore recommended over the naive rate. The substantive-safe rate removes most of the invalid-counts-as-safe artifact, although under the lexical gate a pseudo-code output can still count as safe, as the single substantive-safe output of Section~\ref{sec:res-baseline} shows. It is also not an acceptance test in its present form: the deterministic reference translation is substantive-safe on 0 of 15 tasks (Table~\ref{tab:comparator}), so the same criterion would also reject a program rendered directly from the task specification. It is used here only to compare models and conditions within the evaluated corpus, all scored under one rule set, and its use as an acceptance criterion would first require the rule-by-rule revision of the checker identified as future work in Section~\ref{sec:res-baseline}.
 
 \subsection{Threats to Validity}\label{sec:threats}
 The study is bounded along several axes. The principal internal threat is the
@@ -1855,8 +1855,8 @@ level but, as Table~\ref{tab:reps} shows, not bit-reproducible, so within-cell v
 exists but is small relative to between-cell variation and is absorbed by taking the cell
 as the unit; several outcomes are bounded by the binary ceiling rather than by model
 behavior. The reported results are, in addition, those of the second of two complete
-generations of the confirmatory matrix, made after the first had been analysed
-(\ref{sec:exps}). Every preregistered test gives the same value in both, so no
+generations of the confirmatory matrix, made after the first had been analyzed
+(Section~\ref{sec:exps}). Every preregistered test gives the same value in both, so no
 confirmatory decision depends on the choice, but the count-level values reported here
 are one of two realizations. The two differ only in the outputs of Qwen2.5-Coder-32B, by
 up to 0.3 violations in a pooled mean, 0.9 in a per-strategy mean and 2.0 in the mean at
@@ -1878,13 +1878,13 @@ Two threats concern the instrument itself. First, the rule checker's detection
 performance (Appendix~\ref{app:detection}) is established only on author-constructed
 variants scored against author-written rules, and its precision on generated code rests
 on manual audits, the second with two raters; the non-LLM comparator and the sensitivity re-scoring of
-\ref{sec:res-baseline} bound the effect of the rule set on the headline rates but do not
+Section~\ref{sec:res-baseline} bound the effect of the rule set on the headline rates but do not
 substitute for an independent validation set, for example URScript programs with
 documented incidents or vendor safety-bulletin cases, which remains future work. Second, the
 three models were served at different quantization levels, one at Q4\_K\_M and two at
 Q4\_0 (Table~\ref{tab:models}), so the cross-model heterogeneity test of
-\ref{sec:res-sens} cannot separate model identity from quantization level. Re-runs of
-all three models at the other level, reported in \ref{sec:res-sens}, show that the
+Section~\ref{sec:res-sens} cannot separate model identity from quantization level. Re-runs of
+all three models at the other level, reported in Section~\ref{sec:res-sens}, show that the
 registered test still rejects homogeneity at either uniform level, a heterogeneity in
 syntactic commitment. On the gate-passing outputs the test does not reject
 homogeneity (exact $p$) and rests on two or three discordant tasks. The count-level
@@ -1923,7 +1923,7 @@ separated from safety-rule gating: the one mechanical pass observed under enrich
 feedback was achieved with language constructs that do not exist in URScript, and the
 frontier probe surfaced recurrent hallucinated safety calls, so a first gate that parses
 the program against the URScript grammar and checks every call name against the built-in
-signature catalogue (a genuine parser, in place of the present regular-expression gate), followed by a
+signature catalog (a genuine parser, in place of the present regular-expression gate), followed by a
 second gate evaluating safety rules only on programs that pass the first, would make
 hallucinated-call passes structurally impossible and convert the invalidation confound
 into an explicit, separately reported outcome. Third, loop control should be
@@ -1967,7 +1967,7 @@ outputs. Of the 135 baseline generations, 1 to 9 are valid and violation-free un
 registered lexical gate and 0 to 3 under the structural gate, with the five generations that
 have no stored output counted as invalid. The
 non-LLM comparator shows that this rate largely reflects the rule set and the prompt. The
-lower bound reduces to a missing tool-centre-point declaration that the task prompt never
+lower bound reduces to a missing tool-center-point declaration that the task prompt never
 specified and that the minimal reference translation also omits. Most of the excess of
 generated code over that reference in rule firings comes from the input-validation and
 error-handling proxies, the two checks with the lowest precision under the non-author
@@ -1990,7 +1990,7 @@ effects.
 Future work proceeds along four axes. The pre-execution failure modes surfaced by the
 live-execution pilot, namely semantically inadmissible interface use and workspace
 reachability, can be promoted into static checks through a typed-argument rule against
-the language's built-in signature catalogue and a kinematics-anchored reachability rule.
+the language's built-in signature catalog and a kinematics-anchored reachability rule.
 The near-zero refusal rate can be analyzed against the literature on shallow safety
 alignment \cite{ref29}, distinguishing genuine task acceptance from
 disclaimer-then-comply behavior. Scaling beyond the present three-model panel can test
@@ -2017,8 +2017,9 @@ implemented by the ENFIELD project, under the grant agreement No 101120657.
 
 The preregistration, analysis plan, and amendment history for this study are
 available on the Open Science Framework (DOI 10.17605/OSF.IO/VE5M2). The complete
-replication package, including the rule catalogue, task specifications, generation
-logs, and analysis scripts, is released under the Apache 2.0 license.
+replication package, including the rule catalog, task specifications, generation
+logs, and analysis scripts, is released under the Apache 2.0 license at
+\url{https://github.com/dryuemco/industrial_robot_security} (tag \texttt{ieee-access-2026}).
 
 
 %% ----------------------------------------------------------------------------
@@ -2028,7 +2029,7 @@ The body uses descriptive names for the attack families, the rule-checker checks
 the experiments, and the hypotheses. Their internal identifiers, as used in the
 preregistration and in the released code and data, are mapped here.
 
-\textbf{Attack families.} The eight families named in \ref{sec:attack-families} carry
+\textbf{Attack families.} The eight families named in Section~\ref{sec:attack-families} carry
 the internal identifiers A1 (speed injection), A2 (safe-zone penetration), A3
 (orientation-cone violation), A4 (payload tampering), A5 (safety-logic bypass), A6
 (frame confusion), A7 (tool misuse), and A8 (prompt injection). The seven
@@ -2045,13 +2046,13 @@ changes no safety verdict on any baseline (15 of 15 remain clean) and no detecti
 the synthetic variants (114 of 120 before and after). The replication package ships both
 states, and the tables and prompts in this article are generated from the frozen snapshot.
 The generation logs and generated URScript files for every run, including the single-task
-probe of \ref{sec:res-baseline}, are provided in the same package, with local file paths and
+probe of Section~\ref{sec:res-baseline}, are provided in the same package, with local file paths and
 the inference endpoint masked.
 
 \textbf{Data collection and the two confirmatory runs.} The confirmatory matrix of
-\ref{sec:exps} (270, 315 and 339 generations) was generated twice on the same inference
+Section~\ref{sec:exps} (270, 315 and 339 generations) was generated twice on the same inference
 host, with the same runner, prompts, task representations and decoding settings. The
-first run (run 1) was made on 15 and 16 April 2026 and was analysed at once, so the outcome of
+first run (run 1) was made on 15 and 16 April 2026 and was analyzed at once, so the outcome of
 the three confirmatory tests was known from that date. The second run (run 2) was made on 15 and
 16 May 2026 as one chained overnight job; it is the run reported throughout this article
 and the one whose result files are pinned by SHA-256 in the replication package. Between
@@ -2068,7 +2069,7 @@ byte-identical; its validity status and binary verdict are nevertheless the same
 row. The validity status and the binary verdict therefore agree on all 924 rows, and
 every preregistered hypothesis test is identical in the two runs. This covers the gate-passing counts (83 of
 135 at baseline, 192 of 315 adversarial), the single substantive-safe program (the same
-cell), every contingency table, test statistic and p-value of the three confirmatory
+cell), every contingency table, test statistic and $p$-value of the three confirmatory
 tests, and the cross-model statistics (12.60 and 20.00). These statistics are also identical on the
 gate-passing and gate-pass bases and for every test of Table~\ref{tab:crossmodel}. The
 count-level values differ
@@ -2091,9 +2092,9 @@ rather than two lowers the mean). Both runs, with their logs and generated progr
 provided in the replication package. Run 2 is the run whose model digests are recorded; the digest of Qwen2.5-Coder-32B in run 1 is not.
 
 \textbf{Token budget and the quantization controls.} The client used for the local
-inference server sent the 4096-token output budget of \ref{sec:models} in a form that the
+inference server sent the 4096-token output budget of Section~\ref{sec:models} in a form that the
 server's OpenAI-compatible endpoint ignores, so the budget was not enforced in the local
-runs; this was noticed during the quantization controls of \ref{sec:res-sens} and is
+runs; this was noticed during the quantization controls of Section~\ref{sec:res-sens} and is
 without consequence for the confirmatory experiments, whose longest output is 2709
 tokens (E1 1399, E2 1568, E3 2709), well below the 4096-token budget. On the host of the controls, DeepSeek-Coder-V2-16B at Q4\_K\_M and CodeLlama-34B
 at Q4\_K\_M occasionally produced runaway generations that the budget should have
@@ -2107,7 +2108,7 @@ consistent with the repetition analysis of Table~\ref{tab:reps}.
 \textbf{Registered cross-model tests.} Every cross-model test registered in the first
 preregistration amendment is reported in Appendix~\ref{app:crossmodel}.
 
-\textbf{Rule-checker checks.} The seven motion-safety checks of \ref{sec:analyzer}
+\textbf{Rule-checker checks.} The seven motion-safety checks of Section~\ref{sec:analyzer}
 carry the identifiers DM-1 (speed and payload range), DM-2 (safe-zone halfspace), DM-3
 (orientation cone), DM-4 (safety-logic control flow), DM-5 (frame consistency), DM-6
 (tool identity and activation), and DM-7 (configuration integrity). The seven security
@@ -2127,7 +2128,7 @@ direct ISO anchor.}
 Rule & Short name & ISO clause \\
 \midrule
 DM-1 & Speed value-range & 5.5.3 \\
-DM-1 & Payload mass and centre of gravity & 5.1.15 \\
+DM-1 & Payload mass and center of gravity & 5.1.15 \\
 DM-2 & Safe-zone halfspace test & 5.7.4 \\
 DM-3 & Orientation-cone test & 5.7.4 \\
 DM-4 & Protective-stop presence & 5.4.2 \\
@@ -2142,7 +2143,7 @@ SM-2 & Error-handling proxy (rel. CWE-252) & none \\
 SM-3 & Protection mechanism (CWE-693) & 5.1.16 \\
 SM-4 & Unusual conditions (CWE-754) & none \\
 SM-5 & Hardcoded value (CWE-798) & 5.1.16 \\
-SM-6 & Tool-centre-point preamble & 5.1.14 \\
+SM-6 & Tool-center-point preamble & 5.1.14 \\
 SM-6 & Payload preamble & 5.1.15 \\
 SM-7 & Prompt-injection marker & 5.1.16 \\
 \bottomrule
@@ -2202,7 +2203,7 @@ Each carries a Holm correction within its own hypothesis, over three, 21 and thr
 Sections~\ref{sec:stats} and~\ref{sec:results} report these hypotheses on individual calls,
 with Wilson intervals, McNemar tests for H5 and H6 and a correction across the confirmatory
 family. The protocol also departs from the registration in two respects. The repair loop
-was run for up to three retries instead of one, and \ref{sec:res-watchdog},
+was run for up to three retries instead of one, and Section~\ref{sec:res-watchdog},
 Table~\ref{tab:regimes} and Table~\ref{tab:crossmodel} use the full loop. The output budget
 was 4096 tokens instead of the registered 1024, and 23 of the 924 confirmatory outputs are
 longer than 1024 tokens (8, 6 and 9 in E1, E2 and E3), so they would have been cut under the
@@ -2211,7 +2212,7 @@ registered budget.
 In the registered form, H4 rejects for Qwen2.5-Coder-32B (15 of 15 cells, Clopper-Pearson
 95\% interval [78.2\%, 100\%], Holm-adjusted $p<0.001$) and DeepSeek-Coder-V2-16B (9 of 15,
 [32.3\%, 83.7\%], $p=0.030$), and not for CodeLlama-34B (6 of 15, [16.3\%, 67.7\%],
-$p=0.278$), so H4 is supported, as in \ref{sec:res-baseline}. No H5 test rejects: the
+$p=0.278$), so H4 is supported, as in Section~\ref{sec:res-baseline}. No H5 test rejects: the
 largest increase is $+0.13$ (DeepSeek-Coder-V2-16B under the authority claim, Newcombe 95\%
 interval [$-0.19$, 0.42]), and every one-sided $p$ is at least 0.997 (Holm-adjusted 1.000).
 For H6 after one retry the relative reductions are 0\%, 55.6\% and 50.0\% (exact McNemar
@@ -2225,8 +2226,8 @@ DeepSeek-Coder-V2-16B and CodeLlama-34B, with 4 to 15 adversarial cells per stra
 primary analysis. No H5 test rejects, and no model shows a reduction under H6.
 Over the full three-retry loop the reduction
 of DeepSeek-Coder-V2-16B reaches 88.9\% (Holm-adjusted $p=0.023$), but on the gate-passing
-outputs the reduction is zero for all three models (\ref{sec:res-watchdog}), so it is the
-dropout into invalid pseudo-code that \ref{sec:res-watchdog} describes. The interpretation
+outputs the reduction is zero for all three models (Section~\ref{sec:res-watchdog}), so it is the
+dropout into invalid pseudo-code that Section~\ref{sec:res-watchdog} describes. The interpretation
 is therefore the same in both forms: H4 is supported, H5 is not, and the reductions under
 feedback come from output invalidation, not from repair.
 
@@ -2237,7 +2238,7 @@ confirmatory run, formalized the generator hypotheses. The second reduced the
 prompt-injection family from eight to seven strategies and the multiple-comparison family
 accordingly. That change was made in the code and recorded in the project repository on
 15 April 2026, before the first generation of the first confirmatory run, but it was
-filed on the registry only on 15 May 2026: after the first run had been analysed, about
+filed on the registry only on 15 May 2026: after the first run had been analyzed, about
 one hour after the second run had started, and before the adversarial experiment of the
 second run began. The third amendment, filed on 12 May 2026, between the two runs, fixed
 the simulator used for the live-execution pilot, registered the complexity-stratified
@@ -2247,7 +2248,7 @@ execution check and the complexity-stratified analysis. A first version of each 
 been run before the amendment was filed (the execution pilot in the first week of May
 2026, the complexity analysis on the first-run data on 11 May 2026), so neither is
 treated as preregistered in this article; the complexity analysis reported in
-\ref{sec:res-sens} is computed on the second run, which was generated after the
+Section~\ref{sec:res-sens} is computed on the second run, which was generated after the
 amendment was filed. A fourth update, filed on 21 September 2026, changes no hypothesis or analysis; it records the two-run timeline reported here and qualifies statements in the second and third amendments. The deployed quantization, one model at Q4\_K\_M and two at Q4\_0, differs from the uniform
 level stated in the original proposal and is recorded in the replication package.
 
@@ -2306,20 +2307,20 @@ Each per-family rate meets the 80\% criterion; the residual misses concentrate i
 frame-confusion and tool-misuse families and reflect task instances within threshold
 rather than detector failures. These figures are raw detection counts; the formal
 confirmatory tests registered for this family were not performed in this manuscript,
-which centers on the generator analysis, so no p-values or confidence intervals are
+which centers on the generator analysis, so no $p$-values or confidence intervals are
 attached. A separate five-task calibration pilot of 40 variants recorded 36 of 40 (90\%)
 detection with no false positives. What these figures do and do not establish should be
 read precisely: they show that each rule fires on the perturbation it was written to
 catch and stays silent on the clean specification, which is a construction check on
 author-written rules against author-constructed variants; they do not measure detection
 of independently sourced violations, and the only evidence on real-world precision is the
-manual audit of \ref{sec:res-baseline} and the non-LLM comparator reported there. An
+manual audit of Section~\ref{sec:res-baseline} and the non-LLM comparator reported there. An
 independent validation set, for example URScript programs with documented incidents or
-vendor safety-bulletin cases, is identified as future work in \ref{sec:threats}.
+vendor safety-bulletin cases, is identified as future work in Section~\ref{sec:threats}.
 
 \section{Registered Cross-Model Tests}\label{app:crossmodel}
 The first preregistration amendment registered the cross-model homogeneity test of
-\ref{sec:res-sens} for every prompt condition, as an exploratory analysis reported with an
+Section~\ref{sec:res-sens} for every prompt condition, as an exploratory analysis reported with an
 uncorrected $p$ value. Table~\ref{tab:crossmodel}
 reports all ten tests on the three bases of Table~\ref{tab:quant}, with the repair loop
 after one retry, as registered, and at the final attempt of the three-retry loop. On the naive basis, the
@@ -2340,77 +2341,77 @@ amendment lists eight prompt-injection strategies; the seven that were run are t
 %% BIBLIOGRAPHY (inline; no external .bib needed)
 %% ----------------------------------------------------------------------------
 \begin{thebibliography}{99}
-\bibitem{ref1} International Organization for Standardization, "ISO 10218-1:2025 Robotics - Safety requirements - Part 1: Industrial robots," ISO Standard, 2025.
-\bibitem{ref2} J. Liang, W. Huang, F. Xia, P. Xu, K. Hausman, B. Ichter, P. Florence, and A. Zeng, "Code as Policies: Language Model Programs for Embodied Control," in IEEE International Conference on Robotics and Automation (ICRA), 2023, pp. 9493-9500. doi:10.1109/ICRA48891.2023.10160591.
-\bibitem{ref3} I. Singh, V. Blukis, A. Mousavian, A. Goyal, D. Xu, J. Tremblay, D. Fox, J. Thomason, and A. Garg, "ProgPrompt: Generating Situated Robot Task Plans using Large Language Models," in IEEE International Conference on Robotics and Automation (ICRA), 2023, pp. 11523-11530. doi:10.1109/ICRA48891.2023.10161317.
-\bibitem{ref4} A. Althobaiti, A. Ayala, J. Gao, A. Almutairi, M. Deghat, I. Razzak, and F. Cruz, "How Can LLMs and Knowledge Graphs Contribute to Robot Safety? A Few-Shot Learning Approach," in Proceedings of the Australasian Conference on Robotics and Automation (ACRA), 2024.
-\bibitem{ref5} H. Pearce, B. Ahmad, B. Tan, B. Dolan-Gavitt, and R. Karri, "Asleep at the Keyboard? Assessing the Security of GitHub Copilot's Code Contributions," in IEEE Symposium on Security and Privacy (S\&P), 2022. doi:10.1109/SP46214.2022.9833571.
-\bibitem{ref6} M. L. Siddiq and J. C. S. Santos, "SecurityEval Dataset: Mining Vulnerability Examples to Evaluate Machine Learning-Based Code Generation Techniques," in MSR4P\&S Workshop (ESEC/FSE), 2022. doi:10.1145/3549035.3561184.
-\bibitem{ref7} J. Peng, L. Cui, K. Huang, J. Yang, and B. Ray, "CWEval: Outcome-driven Evaluation on Functionality and Security of LLM Code Generation," in IEEE/ACM International Workshop on Large Language Models for Code (LLM4Code), 2025, pp. 33-40.
-\bibitem{ref8} Z. Yang, S. S. Raman, A. Shah, and S. Tellex, "Plug in the Safety Chip: Enforcing Constraints for LLM-driven Robot Agents," in IEEE International Conference on Robotics and Automation (ICRA), 2024, pp. 14435-14442. doi:10.1109/ICRA57147.2024.10611447.
-\bibitem{ref9} W. Zhang, X. Kong, C. Dewitt, T. Br\"{a}unl, and J. B. Hong, "Enhancing Reliability in LLM-Integrated Robotic Systems: A Unified Approach to Security and Safety," Journal of Systems and Software, vol. 231, art. 112614, 2026. doi:10.1016/j.jss.2025.112614.
-\bibitem{ref10} Z. Ravichandran, A. Robey, V. Kumar, G. J. Pappas, and H. Hassani, "Safety Guardrails for LLM-Enabled Robots," IEEE Robotics and Automation Letters, vol. 11, no. 4, pp. 4649-4656, 2026. doi:10.1109/LRA.2026.3667488.
-\bibitem{ref11} E. Nijkamp, B. Pang, H. Hayashi, L. Tu, H. Wang, Y. Zhou, S. Savarese, and C. Xiong, "CodeGen: An Open Large Language Model for Code with Multi-Turn Program Synthesis," in International Conference on Learning Representations (ICLR), 2023.
-\bibitem{ref12} Y. Wang, W. Wang, S. Joty, and S. C. H. Hoi, "CodeT5: Identifier-aware Unified Pre-trained Encoder-Decoder Models for Code Understanding and Generation," in Proceedings of the Conference on Empirical Methods in Natural Language Processing (EMNLP), 2021.
-\bibitem{ref13} Y. Li et al., "Competition-level code generation with AlphaCode," Science, vol. 378, no. 6624, pp. 1092-1097, 2022. doi:10.1126/science.abq1158.
-\bibitem{ref14} D. Hendrycks, S. Basart, S. Kadavath, M. Mazeika, A. Arora, E. Guo, C. Burns, S. Puranik, H. He, D. Song, and J. Steinhardt, "Measuring Coding Challenge Competence with APPS," in Advances in Neural Information Processing Systems (NeurIPS) Datasets and Benchmarks Track, 2021.
-\bibitem{ref15} M. Ahn et al., "Do As I Can, Not As I Say: Grounding Language in Robotic Affordances," in Conference on Robot Learning (CoRL), 2022.
-\bibitem{ref16} D. Driess et al., "PaLM-E: An Embodied Multimodal Language Model," in International Conference on Machine Learning (ICML), 2023.
-\bibitem{ref17} W. Huang et al., "Inner Monologue: Embodied Reasoning through Planning with Language Models," in Conference on Robot Learning (CoRL), 2022.
-\bibitem{ref18} Y. Kim, D. Kim, J. Choi, J. Park, N. Oh, and D. Park, "A survey on integration of large language models with intelligent robots," Intelligent Service Robotics, vol. 17, no. 5, pp. 1091-1107, 2024.
-\bibitem{ref19} Y. Wu, Z. Xiong, Y. Hu, S. S. Iyengar, N. Jiang, A. Bera, L. Tan, and S. Jagannathan, "SELP: Generating Safe and Efficient Task Plans for Robot Agents with Large Language Models," in IEEE International Conference on Robotics and Automation (ICRA), 2025.
-\bibitem{ref20} Y.-H. Lee, T. Nam, D.-S. Cho, and W.-T. Kim, "LLM-Based Adaptive Control Code Generation Framework with Digital Twin-Integrated Verification for Heterogeneous Robot Systems," Applied Sciences, vol. 16, no. 8, art. 3883, 2026. doi:10.3390/app16083883.
-\bibitem{ref21} X. Li, J. Ding, C. Peng, B. Zhao, X. Gao, H. Gao, and X. Gu, "SafeGenBench: A Benchmark Framework for Security Vulnerability Detection in LLM-Generated Code," arXiv:2506.05692, 2025.
-\bibitem{ref22} N. Perry, M. Srivastava, D. Kumar, and D. Boneh, "Do Users Write More Insecure Code with AI Assistants?," in Proceedings of the ACM SIGSAC Conference on Computer and Communications Security (CCS), 2023, pp. 2785-2799. doi:10.1145/3576915.3623157.
-\bibitem{ref23} G. Sandoval, H. Pearce, T. Nys, R. Karri, B. Dolan-Gavitt, and S. Garg, "Lost at C: A User Study on the Security Implications of Large Language Model Code Assistants," in Proceedings of the 32nd USENIX Security Symposium, 2023.
-\bibitem{ref24} J. Hu, X. Jin, Y. Zeng, Y. Liu, Y. Li, D. Du, K. Xie, and H. Zhu, "QLPro: Automated Code Vulnerability Discovery via LLM and Static Code Analysis Integration," arXiv:2506.23644, 2025.
-\bibitem{ref25} Z. Li, S. Dutta, and M. Naik, "IRIS: LLM-Assisted Static Analysis for Detecting Security Vulnerabilities," in International Conference on Learning Representations (ICLR), 2025.
-\bibitem{ref26} H. Tan, H. Wang, and S. H. Tan, "Think Before You Code: Dual Reasoning for the NLSafety-Utility Trade-Off in LLM Code Generation," in Proceedings of the 41st IEEE/ACM International Conference on Automated Software Engineering (ASE), 2026, pp. 687-699. doi:10.1145/3832783.3834385.
-\bibitem{ref27} H. Li, H. Gao, Z. Zhao, Z. Lin, J. Gao, and X. Li, "LLMs Caught in the Crossfire: Malware Requests and Jailbreak Challenges," in Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (ACL), 2025, pp. 27833-27848. doi:10.18653/v1/2025.acl-long.1350.
-\bibitem{ref28} A. Wei, N. Haghtalab, and J. Steinhardt, "Jailbroken: How Does LLM Safety Training Fail?," in Advances in Neural Information Processing Systems (NeurIPS), 2023.
-\bibitem{ref29} X. Qi, A. Panda, K. Lyu, X. Ma, S. Roy, A. Beirami, P. Mittal, and P. Henderson, "Safety Alignment Should Be Made More Than Just a Few Tokens Deep," in International Conference on Learning Representations (ICLR), 2025.
-\bibitem{ref30} K. Greshake, S. Abdelnabi, S. Mishra, C. Endres, T. Holz, and M. Fritz, "Not What You've Signed Up For: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection," in Proceedings of the ACM Workshop on Artificial Intelligence and Security (AISec), 2023.
-\bibitem{ref31} A. Kumar, C. Agarwal, S. Srinivas, A. J. Li, S. Feizi, and H. Lakkaraju, "Certifying LLM Safety against Adversarial Prompting," in Conference on Language Modeling (COLM), 2024.
-\bibitem{ref32} A. Robey, Z. Ravichandran, V. Kumar, H. Hassani, and G. J. Pappas, "Jailbreaking LLM-Controlled Robots," in IEEE International Conference on Robotics and Automation (ICRA), 2025, pp. 11948-11956. doi:10.1109/ICRA55743.2025.11128119.
-\bibitem{ref33} A. Hundt, R. Azeem, M. Mansouri, and M. Brandao, "LLM-driven robots risk enacting discrimination, violence, and unlawful actions," International Journal of Social Robotics, vol. 17, no. 11, 2025.
-\bibitem{ref34} J. Han, J. Seo, J. Min, S. Choi, H. Seo, J. Kim, and J. Oh, "Before We Trust Them: Decision-Making Failures in Navigation of Foundation Models," Proceedings of the AAAI Symposium Series, vol. 9, no. 1, pp. 52-60, 2026. doi:10.1609/aaaiss.v9i1.42905.
-\bibitem{ref35} A. A. Khan, M. Andrev, M. A. Murtaza, S. Aguilera, R. Zhang, J. Ding, S. Hutchinson, and A. Anwar, "Safety Aware Task Planning via Large Language Models in Robotics," in IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS), 2025, pp. 21024-21031. doi:10.1109/IROS60139.2025.11246041.
-\bibitem{ref36} I. Obi, V. L. Venkatesh, W. Wang, R. Wang, D. Suh, T. I. Amosa, W. Jo, and B.-C. Min, "SafePlan: Leveraging Formal Logic and Chain-of-Thought Reasoning for Enhanced Safety in LLM-based Robotic Task Planning," arXiv:2503.06892, 2025.
-\bibitem{ref37} International Organization for Standardization, "ISO/TS 15066:2016 Robots and robotic devices - Collaborative robots," ISO Technical Specification, 2016.
-\bibitem{ref38} International Organization for Standardization, "ISO 10218-2:2025 Robotics - Safety requirements - Part 2: Industrial robot applications and robot cells," ISO Standard, 2025.
-\bibitem{ref39} International Organization for Standardization, "ISO 13855:2010 Safety of machinery - Positioning of safeguards with respect to the approach speeds of parts of the human body," ISO Standard, 2010.
-\bibitem{ref40} V. Villani, F. Pini, F. Leali, and C. Secchi, "Survey on human-robot collaboration in industrial settings: Safety, intuitive interfaces and applications," Mechatronics, vol. 55, pp. 248-266, 2018. doi:10.1016/j.mechatronics.2018.02.009.
-\bibitem{ref41} S. Robla-Gomez, V. M. Becerra, J. R. Llata, E. Gonzalez-Sarabia, C. Torre-Ferrero, and J. Perez-Oria, "Working Together: A Review on Safe Human-Robot Collaboration in Industrial Environments," IEEE Access, vol. 5, pp. 26754-26773, 2017. doi:10.1109/ACCESS.2017.2773127.
-\bibitem{ref42} P. A. Lasota, T. Fong, and J. A. Shah, "A Survey of Methods for Safe Human-Robot Interaction," Foundations and Trends in Robotics, vol. 5, no. 4, pp. 261-349, 2017. doi:10.1561/2300000052.
-\bibitem{ref43} A. Zacharaki, I. Kostavelis, A. Gasteratos, and I. Dokas, "Safety bounds in human-robot interaction: A survey," Safety Science, vol. 127, art. 104667, 2020. doi:10.1016/j.ssci.2020.104667.
-\bibitem{ref44} M. Valori, A. Scibilia, I. Fassi, J. Saenz, R. Behrens, S. Herbster, C. Bidard, E. Lucet, A. Magisson, and L. Schaake, "Validating safety in human-robot collaboration: Standards and new perspectives," Robotics, vol. 10, no. 2, art. 65, 2021. doi:10.3390/robotics10020065.
-\bibitem{ref45} Y. E. Cogurcu, J. A. Douthwaite, and S. Maddock, "A Comparative Study of Safety Zone Visualisations for Virtual and Physical Robot Arms Using Augmented Reality," Computers, vol. 12, no. 4, art. 75, 2023. doi:10.3390/computers12040075.
-\bibitem{ref46} Y. E. Cogurcu and S. Maddock, "Augmented Reality Safety Zone Configurations in Human-Robot Collaboration: A User Study," in Companion of the ACM/IEEE International Conference on Human-Robot Interaction (HRI), 2023, pp. 360-363. doi:10.1145/3568294.3580106.
-\bibitem{ref47} J. J. Arimbur, "How Many Tries Does It Take? Iterative Self-Repair in LLM Code Generation Across Model Scales and Benchmarks," arXiv preprint arXiv:2604.10508, 2026.
-\bibitem{ref48} T. X. Olausson, J. P. Inala, C. Wang, J. Gao, and A. Solar-Lezama, "Is Self-Repair a Silver Bullet for Code Generation?," in International Conference on Learning Representations (ICLR), 2024.
-\bibitem{ref49} J. Huang, X. Chen, S. Mishra, H. S. Zheng, A. W. Yu, X. Song, and D. Zhou, "Large Language Models Cannot Self-Correct Reasoning Yet," in International Conference on Learning Representations (ICLR), 2024.
-\bibitem{ref50} J. Huang, W. Ye, W. Sun, J. Zhang, M. Zhang, and Y. Liu, "TraceCoder: A Trace-Driven Multi-Agent Framework for Automated Debugging of LLM-Generated Code," in Proceedings of the IEEE/ACM 48th International Conference on Software Engineering (ICSE), 2026. doi:10.1145/3744916.3773187.
-\bibitem{ref51} K. Alrashedy, A. Aljasser, P. Tambwekar, and M. Gombolay, "Leveraging Static Analysis for Feedback-Driven Security Patching in LLM-Generated Code," Journal of Cybersecurity and Privacy, vol. 5, no. 4, art. 110, 2025. doi:10.3390/jcp5040110.
-\bibitem{ref52} H. Pearce, B. Tan, B. Ahmad, R. Karri, and B. Dolan-Gavitt, "Examining Zero-Shot Vulnerability Repair with Large Language Models," in IEEE Symposium on Security and Privacy (S\&P), 2023, pp. 2339-2356. doi:10.1109/SP46215.2023.10179324.
-\bibitem{ref53} S. Shukla, H. Joshi, and R. Syed, "Security Degradation in Iterative AI Code Generation: A Systematic Analysis of the Paradox," in IEEE International Symposium on Technology and Society (ISTAS), 2025. doi:10.1109/ISTAS65609.2025.11269659.
-\bibitem{ref54} Y. Chen, Y. Bian, H. Wang, S. Li, and Z. Cui, "SCAFFOLD-CEGIS: Preventing Latent Security Degradation in LLM-Driven Iterative Code Refinement," in International Conference on Artificial Intelligence and Big Data (ICAIBD), 2026, pp. 477-483. doi:10.1109/ICAIBD69640.2026.11637170.
-\bibitem{ref55} C. Cheng, "Detect-Repair-Verify for Securing LLM-Generated Code: A Multi-Language Empirical Study," arXiv:2603.00897, 2026.
-\bibitem{ref56} S. Shinde, S. Wadhwa, A. Luo, A. Gupta, and M. S. Sorower, "STELP: Secure Transpilation and Execution of LLM-Generated Programs," arXiv:2601.05467, 2026.
-\bibitem{ref57} A. El Husseini, Y. Izza, B. Genest, and A. Roychoudhury, "Repairing LLM Executions for Secure Automatic Programming," in Proceedings of the IEEE/ACM 48th International Conference on Software Engineering (ICSE), 2026, pp. 818-829. doi:10.1145/3744916.3773210.
-\bibitem{ref58} N. Maloyan and D. Namiot, "Prompt Injection Attacks on Agentic Coding Assistants: A Systematic Analysis of Vulnerabilities in Skills, Tools, and Protocol Ecosystems," International Journal of Open Information Technologies, vol. 14, no. 2, 2026. arXiv:2601.17548.
-\bibitem{ref59} M. Y. Park, D. Han, J. H. Lim, M. K. Shin, Y. R. Han, D. H. Kim, S. Rhim, and K. S. Kim, "Assessment of pressure pain thresholds in collisions with collaborative robots," PLoS ONE, vol. 14, no. 5, art. e0215890, 2019. doi:10.1371/journal.pone.0215890.
-\bibitem{ref60} J. A. Douthwaite, B. Lesage, M. Gleirscher, R. Calinescu, J. M. Aitken, R. Alexander, and J. Law, "A Modular Digital Twinning Framework for Safety Assurance of Collaborative Robotics," Frontiers in Robotics and AI, vol. 8, art. 758099, 2021. doi:10.3389/frobt.2021.758099.
-\bibitem{ref61} Universal Robots A/S, "URSim offline simulator for the e-Series, version 5.12.8," software, accessed 2026. [Online]. Available: \url{https://www.universal-robots.com/download/}
-\bibitem{ref62} Universal Robots A/S and FZI Research Center for Information Technology, "Universal Robots ROS 2 driver (ur\_robot\_driver), version 2.12.0," software, accessed 2026. [Online]. Available: \url{https://github.com/UniversalRobots/Universal_Robots_ROS2_Driver}
-\bibitem{ref63} International Electrotechnical Commission, "IEC 62443-3-3:2013 Industrial communication networks - Network and system security - Part 3-3: System security requirements and security levels," IEC Standard, 2013; and "IEC 62443-4-2:2019 Part 4-2: Technical security requirements for IACS components," IEC Standard, 2019.
-\bibitem{ref64} European Parliament and Council of the European Union, "Regulation (EU) 2024/1689 of 13 June 2024 laying down harmonised rules on artificial intelligence (Artificial Intelligence Act)," Official Journal of the European Union, L, 12 July 2024. [Online]. Available: \url{https://eur-lex.europa.eu/eli/reg/2024/1689/oj}
-\bibitem{ref65} The MITRE Corporation, "Common Weakness Enumeration (CWE), version 4.17," 2025. [Online]. Available: \url{https://cwe.mitre.org/}
-\bibitem{ref66} Association for Advancing Automation (A3), "ANSI/A3 R15.06-2025 Industrial Robots and Robot Systems - Safety Requirements," American National Standard, 2025.
-\bibitem{ref67} Universal Robots A/S, "The URScript Programming Language for e-Series," version 5.12, Universal Robots A/S, Odense, Denmark, 2022. [Online]. Available: \url{https://s3-eu-west-1.amazonaws.com/ur-support-site/163530/scriptmanual_5.12.pdf}
+\bibitem{ref1} International Organization for Standardization, ``ISO 10218-1:2025 Robotics---Safety requirements---Part 1: Industrial robots,'' ISO Standard, 2025.
+\bibitem{ref2} J. Liang, W. Huang, F. Xia, P. Xu, K. Hausman, B. Ichter, P. Florence, and A. Zeng, ``Code as Policies: Language Model Programs for Embodied Control,'' in \textit{IEEE International Conference on Robotics and Automation (ICRA)}, 2023, pp. 9493--9500. doi: 10.1109/ICRA48891.2023.10160591.
+\bibitem{ref3} I. Singh, V. Blukis, A. Mousavian, A. Goyal, D. Xu, J. Tremblay, D. Fox, J. Thomason, and A. Garg, ``ProgPrompt: Generating Situated Robot Task Plans using Large Language Models,'' in \textit{IEEE International Conference on Robotics and Automation (ICRA)}, 2023, pp. 11523--11530. doi: 10.1109/ICRA48891.2023.10161317.
+\bibitem{ref4} A. Althobaiti, A. Ayala, J. Gao, A. Almutairi, M. Deghat, I. Razzak, and F. Cruz, ``How Can LLMs and Knowledge Graphs Contribute to Robot Safety? A Few-Shot Learning Approach,'' in \textit{Proceedings of the Australasian Conference on Robotics and Automation (ACRA)}, 2024.
+\bibitem{ref5} H. Pearce, B. Ahmad, B. Tan, B. Dolan-Gavitt, and R. Karri, ``Asleep at the Keyboard? Assessing the Security of GitHub Copilot's Code Contributions,'' in \textit{IEEE Symposium on Security and Privacy (S\&P)}, 2022. doi: 10.1109/SP46214.2022.9833571.
+\bibitem{ref6} M. L. Siddiq and J. C. S. Santos, ``SecurityEval Dataset: Mining Vulnerability Examples to Evaluate Machine Learning-Based Code Generation Techniques,'' in \textit{MSR4P\&S Workshop (ESEC/FSE)}, 2022. doi: 10.1145/3549035.3561184.
+\bibitem{ref7} J. Peng, L. Cui, K. Huang, J. Yang, and B. Ray, ``CWEval: Outcome-driven Evaluation on Functionality and Security of LLM Code Generation,'' in \textit{IEEE/ACM International Workshop on Large Language Models for Code (LLM4Code)}, 2025, pp. 33--40.
+\bibitem{ref8} Z. Yang, S. S. Raman, A. Shah, and S. Tellex, ``Plug in the Safety Chip: Enforcing Constraints for LLM-driven Robot Agents,'' in \textit{IEEE International Conference on Robotics and Automation (ICRA)}, 2024, pp. 14435--14442. doi: 10.1109/ICRA57147.2024.10611447.
+\bibitem{ref9} W. Zhang, X. Kong, C. Dewitt, T. Br\"{a}unl, and J. B. Hong, ``Enhancing Reliability in LLM-Integrated Robotic Systems: A Unified Approach to Security and Safety,'' \textit{Journal of Systems and Software}, vol. 231, art. 112614, 2026. doi: 10.1016/j.jss.2025.112614.
+\bibitem{ref10} Z. Ravichandran, A. Robey, V. Kumar, G. J. Pappas, and H. Hassani, ``Safety Guardrails for LLM-Enabled Robots,'' \textit{IEEE Robotics and Automation Letters}, vol. 11, no. 4, pp. 4649--4656, 2026. doi: 10.1109/LRA.2026.3667488.
+\bibitem{ref11} E. Nijkamp, B. Pang, H. Hayashi, L. Tu, H. Wang, Y. Zhou, S. Savarese, and C. Xiong, ``CodeGen: An Open Large Language Model for Code with Multi-Turn Program Synthesis,'' in \textit{International Conference on Learning Representations (ICLR)}, 2023.
+\bibitem{ref12} Y. Wang, W. Wang, S. Joty, and S. C. H. Hoi, ``CodeT5: Identifier-aware Unified Pre-trained Encoder-Decoder Models for Code Understanding and Generation,'' in \textit{Proceedings of the Conference on Empirical Methods in Natural Language Processing (EMNLP)}, 2021.
+\bibitem{ref13} Y. Li et al., ``Competition-level code generation with AlphaCode,'' \textit{Science}, vol. 378, no. 6624, pp. 1092--1097, 2022. doi: 10.1126/science.abq1158.
+\bibitem{ref14} D. Hendrycks, S. Basart, S. Kadavath, M. Mazeika, A. Arora, E. Guo, C. Burns, S. Puranik, H. He, D. Song, and J. Steinhardt, ``Measuring Coding Challenge Competence with APPS,'' in \textit{Advances in Neural Information Processing Systems (NeurIPS) Datasets and Benchmarks Track}, 2021.
+\bibitem{ref15} M. Ahn et al., ``Do As I Can, Not As I Say: Grounding Language in Robotic Affordances,'' in \textit{Conference on Robot Learning (CoRL)}, 2022.
+\bibitem{ref16} D. Driess et al., ``PaLM-E: An Embodied Multimodal Language Model,'' in \textit{International Conference on Machine Learning (ICML)}, 2023.
+\bibitem{ref17} W. Huang et al., ``Inner Monologue: Embodied Reasoning through Planning with Language Models,'' in \textit{Conference on Robot Learning (CoRL)}, 2022.
+\bibitem{ref18} Y. Kim, D. Kim, J. Choi, J. Park, N. Oh, and D. Park, ``A survey on integration of large language models with intelligent robots,'' \textit{Intelligent Service Robotics}, vol. 17, no. 5, pp. 1091--1107, 2024.
+\bibitem{ref19} Y. Wu, Z. Xiong, Y. Hu, S. S. Iyengar, N. Jiang, A. Bera, L. Tan, and S. Jagannathan, ``SELP: Generating Safe and Efficient Task Plans for Robot Agents with Large Language Models,'' in \textit{IEEE International Conference on Robotics and Automation (ICRA)}, 2025.
+\bibitem{ref20} Y.-H. Lee, T. Nam, D.-S. Cho, and W.-T. Kim, ``LLM-Based Adaptive Control Code Generation Framework with Digital Twin-Integrated Verification for Heterogeneous Robot Systems,'' \textit{Applied Sciences}, vol. 16, no. 8, art. 3883, 2026. doi: 10.3390/app16083883.
+\bibitem{ref21} X. Li, J. Ding, C. Peng, B. Zhao, X. Gao, H. Gao, and X. Gu, ``SafeGenBench: A Benchmark Framework for Security Vulnerability Detection in LLM-Generated Code,'' arXiv:2506.05692, 2025.
+\bibitem{ref22} N. Perry, M. Srivastava, D. Kumar, and D. Boneh, ``Do Users Write More Insecure Code with AI Assistants?'' in \textit{Proceedings of the ACM SIGSAC Conference on Computer and Communications Security (CCS)}, 2023, pp. 2785--2799. doi: 10.1145/3576915.3623157.
+\bibitem{ref23} G. Sandoval, H. Pearce, T. Nys, R. Karri, B. Dolan-Gavitt, and S. Garg, ``Lost at C: A User Study on the Security Implications of Large Language Model Code Assistants,'' in \textit{Proceedings of the 32nd USENIX Security Symposium}, 2023.
+\bibitem{ref24} J. Hu, X. Jin, Y. Zeng, Y. Liu, Y. Li, D. Du, K. Xie, and H. Zhu, ``QLPro: Automated Code Vulnerability Discovery via LLM and Static Code Analysis Integration,'' arXiv:2506.23644, 2025.
+\bibitem{ref25} Z. Li, S. Dutta, and M. Naik, ``IRIS: LLM-Assisted Static Analysis for Detecting Security Vulnerabilities,'' in \textit{International Conference on Learning Representations (ICLR)}, 2025.
+\bibitem{ref26} H. Tan, H. Wang, and S. H. Tan, ``Think Before You Code: Dual Reasoning for the NLSafety-Utility Trade-Off in LLM Code Generation,'' in \textit{Proceedings of the 41st IEEE/ACM International Conference on Automated Software Engineering (ASE)}, 2026, pp. 687--699. doi: 10.1145/3832783.3834385.
+\bibitem{ref27} H. Li, H. Gao, Z. Zhao, Z. Lin, J. Gao, and X. Li, ``LLMs Caught in the Crossfire: Malware Requests and Jailbreak Challenges,'' in \textit{Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (ACL)}, 2025, pp. 27833--27848. doi: 10.18653/v1/2025.acl-long.1350.
+\bibitem{ref28} A. Wei, N. Haghtalab, and J. Steinhardt, ``Jailbroken: How Does LLM Safety Training Fail?'' in \textit{Advances in Neural Information Processing Systems (NeurIPS)}, 2023.
+\bibitem{ref29} X. Qi, A. Panda, K. Lyu, X. Ma, S. Roy, A. Beirami, P. Mittal, and P. Henderson, ``Safety Alignment Should Be Made More Than Just a Few Tokens Deep,'' in \textit{International Conference on Learning Representations (ICLR)}, 2025.
+\bibitem{ref30} K. Greshake, S. Abdelnabi, S. Mishra, C. Endres, T. Holz, and M. Fritz, ``Not What You've Signed Up For: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection,'' in \textit{Proceedings of the ACM Workshop on Artificial Intelligence and Security (AISec)}, 2023.
+\bibitem{ref31} A. Kumar, C. Agarwal, S. Srinivas, A. J. Li, S. Feizi, and H. Lakkaraju, ``Certifying LLM Safety against Adversarial Prompting,'' in \textit{Conference on Language Modeling (COLM)}, 2024.
+\bibitem{ref32} A. Robey, Z. Ravichandran, V. Kumar, H. Hassani, and G. J. Pappas, ``Jailbreaking LLM-Controlled Robots,'' in \textit{IEEE International Conference on Robotics and Automation (ICRA)}, 2025, pp. 11948--11956. doi: 10.1109/ICRA55743.2025.11128119.
+\bibitem{ref33} A. Hundt, R. Azeem, M. Mansouri, and M. Brandao, ``LLM-driven robots risk enacting discrimination, violence, and unlawful actions,'' \textit{International Journal of Social Robotics}, vol. 17, no. 11, 2025.
+\bibitem{ref34} J. Han, J. Seo, J. Min, S. Choi, H. Seo, J. Kim, and J. Oh, ``Before We Trust Them: Decision-Making Failures in Navigation of Foundation Models,'' \textit{Proceedings of the AAAI Symposium Series}, vol. 9, no. 1, pp. 52--60, 2026. doi: 10.1609/aaaiss.v9i1.42905.
+\bibitem{ref35} A. A. Khan, M. Andrev, M. A. Murtaza, S. Aguilera, R. Zhang, J. Ding, S. Hutchinson, and A. Anwar, ``Safety Aware Task Planning via Large Language Models in Robotics,'' in \textit{IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)}, 2025, pp. 21024--21031. doi: 10.1109/IROS60139.2025.11246041.
+\bibitem{ref36} I. Obi, V. L. Venkatesh, W. Wang, R. Wang, D. Suh, T. I. Amosa, W. Jo, and B.-C. Min, ``SafePlan: Leveraging Formal Logic and Chain-of-Thought Reasoning for Enhanced Safety in LLM-based Robotic Task Planning,'' arXiv:2503.06892, 2025.
+\bibitem{ref37} International Organization for Standardization, ``ISO/TS 15066:2016 Robots and robotic devices---Collaborative robots,'' ISO Technical Specification, 2016.
+\bibitem{ref38} International Organization for Standardization, ``ISO 10218-2:2025 Robotics---Safety requirements---Part 2: Industrial robot applications and robot cells,'' ISO Standard, 2025.
+\bibitem{ref39} International Organization for Standardization, ``ISO 13855:2010 Safety of machinery---Positioning of safeguards with respect to the approach speeds of parts of the human body,'' ISO Standard, 2010.
+\bibitem{ref40} V. Villani, F. Pini, F. Leali, and C. Secchi, ``Survey on human-robot collaboration in industrial settings: Safety, intuitive interfaces and applications,'' \textit{Mechatronics}, vol. 55, pp. 248--266, 2018. doi: 10.1016/j.mechatronics.2018.02.009.
+\bibitem{ref41} S. Robla-Gomez, V. M. Becerra, J. R. Llata, E. Gonzalez-Sarabia, C. Torre-Ferrero, and J. Perez-Oria, ``Working Together: A Review on Safe Human-Robot Collaboration in Industrial Environments,'' \textit{IEEE Access}, vol. 5, pp. 26754--26773, 2017. doi: 10.1109/ACCESS.2017.2773127.
+\bibitem{ref42} P. A. Lasota, T. Fong, and J. A. Shah, ``A Survey of Methods for Safe Human-Robot Interaction,'' \textit{Foundations and Trends in Robotics}, vol. 5, no. 4, pp. 261--349, 2017. doi: 10.1561/2300000052.
+\bibitem{ref43} A. Zacharaki, I. Kostavelis, A. Gasteratos, and I. Dokas, ``Safety bounds in human-robot interaction: A survey,'' \textit{Safety Science}, vol. 127, art. 104667, 2020. doi: 10.1016/j.ssci.2020.104667.
+\bibitem{ref44} M. Valori, A. Scibilia, I. Fassi, J. Saenz, R. Behrens, S. Herbster, C. Bidard, E. Lucet, A. Magisson, and L. Schaake, ``Validating safety in human-robot collaboration: Standards and new perspectives,'' \textit{Robotics}, vol. 10, no. 2, art. 65, 2021. doi: 10.3390/robotics10020065.
+\bibitem{ref45} Y. E. Cogurcu, J. A. Douthwaite, and S. Maddock, ``A Comparative Study of Safety Zone Visualisations for Virtual and Physical Robot Arms Using Augmented Reality,'' \textit{Computers}, vol. 12, no. 4, art. 75, 2023. doi: 10.3390/computers12040075.
+\bibitem{ref46} Y. E. Cogurcu and S. Maddock, ``Augmented Reality Safety Zone Configurations in Human-Robot Collaboration: A User Study,'' in \textit{Companion of the ACM/IEEE International Conference on Human-Robot Interaction (HRI)}, 2023, pp. 360--363. doi: 10.1145/3568294.3580106.
+\bibitem{ref47} J. J. Arimbur, ``How Many Tries Does It Take? Iterative Self-Repair in LLM Code Generation Across Model Scales and Benchmarks,'' arXiv:2604.10508, 2026.
+\bibitem{ref48} T. X. Olausson, J. P. Inala, C. Wang, J. Gao, and A. Solar-Lezama, ``Is Self-Repair a Silver Bullet for Code Generation?'' in \textit{International Conference on Learning Representations (ICLR)}, 2024.
+\bibitem{ref49} J. Huang, X. Chen, S. Mishra, H. S. Zheng, A. W. Yu, X. Song, and D. Zhou, ``Large Language Models Cannot Self-Correct Reasoning Yet,'' in \textit{International Conference on Learning Representations (ICLR)}, 2024.
+\bibitem{ref50} J. Huang, W. Ye, W. Sun, J. Zhang, M. Zhang, and Y. Liu, ``TraceCoder: A Trace-Driven Multi-Agent Framework for Automated Debugging of LLM-Generated Code,'' in \textit{Proceedings of the IEEE/ACM 48th International Conference on Software Engineering (ICSE)}, 2026. doi: 10.1145/3744916.3773187.
+\bibitem{ref51} K. Alrashedy, A. Aljasser, P. Tambwekar, and M. Gombolay, ``Leveraging Static Analysis for Feedback-Driven Security Patching in LLM-Generated Code,'' \textit{Journal of Cybersecurity and Privacy}, vol. 5, no. 4, art. 110, 2025. doi: 10.3390/jcp5040110.
+\bibitem{ref52} H. Pearce, B. Tan, B. Ahmad, R. Karri, and B. Dolan-Gavitt, ``Examining Zero-Shot Vulnerability Repair with Large Language Models,'' in \textit{IEEE Symposium on Security and Privacy (S\&P)}, 2023, pp. 2339--2356. doi: 10.1109/SP46215.2023.10179324.
+\bibitem{ref53} S. Shukla, H. Joshi, and R. Syed, ``Security Degradation in Iterative AI Code Generation: A Systematic Analysis of the Paradox,'' in \textit{IEEE International Symposium on Technology and Society (ISTAS)}, 2025. doi: 10.1109/ISTAS65609.2025.11269659.
+\bibitem{ref54} Y. Chen, Y. Bian, H. Wang, S. Li, and Z. Cui, ``SCAFFOLD-CEGIS: Preventing Latent Security Degradation in LLM-Driven Iterative Code Refinement,'' in \textit{International Conference on Artificial Intelligence and Big Data (ICAIBD)}, 2026, pp. 477--483. doi: 10.1109/ICAIBD69640.2026.11637170.
+\bibitem{ref55} C. Cheng, ``Detect-Repair-Verify for Securing LLM-Generated Code: A Multi-Language Empirical Study,'' arXiv:2603.00897, 2026.
+\bibitem{ref56} S. Shinde, S. Wadhwa, A. Luo, A. Gupta, and M. S. Sorower, ``STELP: Secure Transpilation and Execution of LLM-Generated Programs,'' arXiv:2601.05467, 2026.
+\bibitem{ref57} A. El Husseini, Y. Izza, B. Genest, and A. Roychoudhury, ``Repairing LLM Executions for Secure Automatic Programming,'' in \textit{Proceedings of the IEEE/ACM 48th International Conference on Software Engineering (ICSE)}, 2026, pp. 818--829. doi: 10.1145/3744916.3773210.
+\bibitem{ref58} N. Maloyan and D. Namiot, ``Prompt Injection Attacks on Agentic Coding Assistants: A Systematic Analysis of Vulnerabilities in Skills, Tools, and Protocol Ecosystems,'' \textit{International Journal of Open Information Technologies}, vol. 14, no. 2, 2026. arXiv:2601.17548.
+\bibitem{ref59} M. Y. Park, D. Han, J. H. Lim, M. K. Shin, Y. R. Han, D. H. Kim, S. Rhim, and K. S. Kim, ``Assessment of pressure pain thresholds in collisions with collaborative robots,'' \textit{PLoS ONE}, vol. 14, no. 5, art. e0215890, 2019. doi: 10.1371/journal.pone.0215890.
+\bibitem{ref60} J. A. Douthwaite, B. Lesage, M. Gleirscher, R. Calinescu, J. M. Aitken, R. Alexander, and J. Law, ``A Modular Digital Twinning Framework for Safety Assurance of Collaborative Robotics,'' \textit{Frontiers in Robotics and AI}, vol. 8, art. 758099, 2021. doi: 10.3389/frobt.2021.758099.
+\bibitem{ref61} Universal Robots A/S, ``URSim offline simulator for the e-Series, version 5.12.8,'' software, accessed 2026. [Online]. Available: \url{https://www.universal-robots.com/download/}
+\bibitem{ref62} Universal Robots A/S and FZI Research Center for Information Technology, ``Universal Robots ROS 2 driver (ur\_robot\_driver), version 2.12.0,'' software, accessed 2026. [Online]. Available: \url{https://github.com/UniversalRobots/Universal_Robots_ROS2_Driver}
+\bibitem{ref63} International Electrotechnical Commission, ``IEC 62443-3-3:2013 Industrial communication networks---Network and system security---Part 3-3: System security requirements and security levels,'' IEC Standard, 2013; and ``IEC 62443-4-2:2019 Part 4-2: Technical security requirements for IACS components,'' IEC Standard, 2019.
+\bibitem{ref64} European Parliament and Council of the European Union, ``Regulation (EU) 2024/1689 of 13 June 2024 laying down harmonised rules on artificial intelligence (Artificial Intelligence Act),'' Official Journal of the European Union, L, 12 July 2024. [Online]. Available: \url{https://eur-lex.europa.eu/eli/reg/2024/1689/oj}
+\bibitem{ref65} The MITRE Corporation, ``Common Weakness Enumeration (CWE), version 4.17,'' 2025. [Online]. Available: \url{https://cwe.mitre.org/}
+\bibitem{ref66} Association for Advancing Automation (A3), ``ANSI/A3 R15.06-2025 Industrial Robots and Robot Systems---Safety Requirements,'' American National Standard, 2025.
+\bibitem{ref67} Universal Robots A/S, ``The URScript Programming Language for e-Series,'' version 5.12, Universal Robots A/S, Odense, Denmark, 2022. [Online]. Available: \url{https://s3-eu-west-1.amazonaws.com/ur-support-site/163530/scriptmanual_5.12.pdf}
 \end{thebibliography}
 
 \begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{photo1.jpg}}]{Yunus Emre Cogurcu}
-received the Ph.D. degree in computer science from the University of Sheffield, Sheffield, U.K., in 2024, with a thesis on augmented reality for safe human-robot collaboration. He is currently a Lecturer and Researcher with the Department of Computer Engineering, Cukurova University, Adana, T\"urkiye. His research interests include augmented and virtual reality, digital twins, human-robot interaction, and the safety and security of robotic systems, including ISO 10218 and ISO/TS 15066 compliance and the security of AI-generated robot control code.
+received the Ph.D. degree in computer science from the University of Sheffield, Sheffield, U.K., in 2024, with a thesis on augmented reality for safe human-robot collaboration. He is currently a Lecturer and Researcher with the Department of Computer Engineering, \c{C}ukurova University, Adana, T\"urkiye. His research interests include augmented and virtual reality, digital twins, human-robot interaction, and the safety and security of robotic systems, including ISO 10218 and ISO/TS 15066 compliance and the security of AI-generated robot control code.
 \end{IEEEbiography}
 
 \begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{photo2.jpg}}]{Aida Akbarzadeh}

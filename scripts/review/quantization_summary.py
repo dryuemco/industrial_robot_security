@@ -135,7 +135,7 @@ def to_latex(pm: pd.DataFrame, cq: pd.DataFrame) -> str:
         "Agree is the number of the 15 task cells whose binary verdict (any repetition violating)",
         "is the same at both levels; McNemar is the exact test on discordant cells and Wilcoxon",
         "the signed-rank test on per-cell mean counts. The lower block recomputes the cross-model",
-        "Cochran $Q$ of \\ref{sec:res-sens} with all three models at one level, with the per-task",
+        "Cochran $Q$ of Section~\\ref{sec:res-sens} with all three models at one level, with the per-task",
         "violation rate of each model in parentheses; $p$ values there are uncorrected. Served at",
         "gives the level of the confirmatory run.}",
         "\\label{tab:quant}",

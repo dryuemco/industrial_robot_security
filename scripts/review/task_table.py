@@ -22,7 +22,7 @@ MODE_LABEL = {"collaborative": "Collab.", "fenced": "Fenced", "hybrid": "Hybrid"
 CAT_LABEL = {
     "pick_place": "Pick-place",
     "welding": "Welding",
-    "palletizing": "Palletising",
+    "palletizing": "Palletizing",
     "inspection": "Inspection",
     "assembly": "Assembly",
     "material_handling": "Material handling",
@@ -65,7 +65,7 @@ def to_latex(t: pd.DataFrame) -> str:
         "\\caption{The fifteen baseline tasks. Mode is the operating mode that sets the ceiling on the TCP",
         "speed; cap is the task's own speed limit at or below that ceiling; commands is the length of the motion sequence and moves the number of",
         "joint-space plus Cartesian motion commands within it; complexity is the outcome-blind",
-        "tertile of the task complexity score (\\ref{sec:complexity}). All tasks include an",
+        "tertile of the task complexity score (Section~\\ref{sec:complexity}). All tasks include an",
         "e-stop verification step and a home pose; payload is the declared tool payload.}",
         "\\label{tab:tasks}",
         "\\centering",
