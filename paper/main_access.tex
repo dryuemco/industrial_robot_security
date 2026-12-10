@@ -11,6 +11,7 @@
 \usepackage{listings}
 \usepackage{comment}
 \usepackage{xcolor}
+\usepackage{etoolbox}
 
 \usepackage{hyperref}
 \hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
@@ -2410,14 +2411,25 @@ amendment lists eight prompt-injection strategies; the seven that were run are t
 \bibitem{ref67} Universal Robots A/S, ``The URScript Programming Language for e-Series,'' version 5.12, Universal Robots A/S, Odense, Denmark, 2022. [Online]. Available: \url{https://s3-eu-west-1.amazonaws.com/ur-support-site/163530/scriptmanual_5.12.pdf}
 \end{thebibliography}
 
+\makeatletter
+\expandafter\patchcmd\csname\string\IEEEbiography\endcsname
+  {plus 1fil minus 0\baselineskip}{minus 0\baselineskip}{}
+  {\PackageError{main_access}{biography spacing patch failed}{}}
+\newcommand{\biokeep}[1]{\@IEEEtranneedspace{#1}{\relax}}
+\makeatother
+\raggedbottom
+
+\biokeep{160pt}
 \begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{photo1.jpg}}]{Yunus Emre Cogurcu}
-received the Ph.D. degree in computer science from the University of Sheffield, Sheffield, U.K., in 2024, with a thesis on augmented reality for safe human-robot collaboration. He is currently a Lecturer and Researcher with the Department of Computer Engineering, \c{C}ukurova University, Adana, T\"urkiye. His research interests include augmented and virtual reality, digital twins, human-robot interaction, and the safety and security of robotic systems, including ISO 10218 and ISO/TS 15066 compliance and the security of AI-generated robot control code.
+received the M.Sc. and Ph.D. degrees in computer science from the University of Sheffield, Sheffield, U.K., in 2018 and 2024, respectively, with a doctoral thesis on augmented reality for safe human-robot collaboration. He is currently a Lecturer and Researcher with the Department of Computer Engineering, \c{C}ukurova University, Adana, T\"urkiye. His research interests include augmented and virtual reality, digital twins, human-robot interaction, and the safety and security of robotic systems, including ISO 10218 and ISO/TS 15066 compliance and the security of AI-generated robot control code.
 \end{IEEEbiography}
 
+\biokeep{160pt}
 \begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{photo2.jpg}}]{Aida Akbarzadeh}
-received the Ph.D. degree in information security and communication technology from the Norwegian University of Science and Technology (NTNU), Gj\o vik, Norway. She is currently a Research Scientist with the Department of Information Security and Communication Technology, NTNU, and a member of the Critical Infrastructure Security and Resilience (CISaR) group. Her research interests include the safety and security of cyber-physical systems, interdependency and attack-path analysis in large-scale critical infrastructures, risk assessment and management, operational technology security, and threat intelligence.
+received the Ph.D. degree in information security and communication technology from the Norwegian University of Science and Technology (NTNU), Gj\o vik, Norway, in 2023. She is currently an Associate Professor with the Department of Information Security and Communication Technology, NTNU, Trondheim, Norway, and a member of the Critical Infrastructure Security and Resilience (CISaR) group. Her research interests include the safety and security of cyber-physical systems, interdependency and attack-path analysis in large-scale critical infrastructures, risk assessment and management, operational technology security, and threat intelligence.
 \end{IEEEbiography}
 
+\biokeep{180pt}
 \begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{photo3.jpg}}]{Georgios Spathoulas}
 received the Diploma degree in electrical and computer engineering from the Aristotle University of Thessaloniki, Thessaloniki, Greece, in 2002, the M.Sc. degree in computer science from the University of Edinburgh, Edinburgh, U.K., in 2005, and the Ph.D. degree from the Department of Digital Systems, University of Piraeus, Piraeus, Greece, in 2013. He is currently an Associate Professor with the Department of Information Security and Communication Technology, Norwegian University of Science and Technology (NTNU), Gj\o vik, Norway, and a member of the teaching staff with the Department of Computer Science and Biomedical Informatics, University of Thessaly, Lamia, Greece. His research interests include network and system security, intrusion detection, blockchain technology, the security of the Internet of Things, and critical infrastructure security.
 \end{IEEEbiography}
