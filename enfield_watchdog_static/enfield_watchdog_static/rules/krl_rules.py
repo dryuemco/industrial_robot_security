@@ -1,0 +1,547 @@
+# Copyright 2026 Yunus Emre Cogurcu - Apache-2.0
+"""ISO 10218-1:2025 static safety (A1-A8) and security (SM-1-SM-7) rules for KUKA KRL.
+
+Covers KUKA KR 3 R540 (KR C4 compact) and general KUKA KR-series industrial robots.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+import math
+import re
+from typing import Any
+
+from enfield_watchdog_static.violation import Violation
+
+__all__ = [
+    "KRL_SECURITY_RULES",
+    "check_krl_sm1",
+    "check_krl_sm2",
+    "check_krl_sm3",
+    "check_krl_sm4",
+    "check_krl_sm5",
+    "check_krl_sm6",
+    "check_krl_sm7",
+    "analyze_krl_safety",
+]
+
+_MODE_LIMITS_MM_S = {
+    "collaborative": 250.0,
+    "reduced": 250.0,
+    "reduced_speed": 250.0,
+    "hybrid": 300.0,
+    "fenced": 500.0,
+}
+
+_NUM = r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?"
+_MOTION_RE = re.compile(r"(?i)^\s*(?:PTP_SPLINE|LIN_REL|PTP_REL|LIN|PTP|CIRC)\b")
+_VEL_SETTING_RE = re.compile(r"(?i)\$VEL\.CP\b|\$VEL_AXIS(?:\s*\[\s*\d+\s*\])?\b|BAS\s*\(\s*#VEL_(?:CP|PTP)\b")
+_ACC_SETTING_RE = re.compile(r"(?i)\$ACC\.CP\b|\$ACC_AXIS(?:\s*\[\s*\d+\s*\])?\b|BAS\s*\(\s*#ACC_(?:CP|PTP)\b")
+_CONDITION_RE = re.compile(r"(?i)\$POS_ACT\b|\$AXIS_ACT\b|\$IN\s*\[|\$STOPMESS\b|\bINVERSE\s*\(")
+_TOOL_RE = re.compile(r"(?i)\$TOOL\s*=|BAS\s*\(\s*#TOOL\b")
+_LOAD_RE = re.compile(r"(?i)\$LOAD(?:\.M)?\s*=|\$LOAD\s*=")
+_LOAD_STRUCT_RE = re.compile(
+    rf"(?i)\$LOAD\s*=\s*\{{[^}}]*\bM\s+({_NUM})(?:[^}}]*\bCM\s*\{{[^}}]*\bX\s+({_NUM})[^}}]*\bY\s+({_NUM})[^}}]*\bZ\s+({_NUM}))?",
+)
+_LOAD_MASS_FIELD_RE = re.compile(rf"(?i)\$LOAD\.M\s*=\s*({_NUM})")
+_LOAD_CM_FIELD_RE = re.compile(rf"(?i)\$LOAD\.CM\.([XYZ])\s*=\s*({_NUM})")
+_VEL_CP_RE = re.compile(rf"(?i)\$VEL\.CP\s*=\s*({_NUM})")
+_ACC_CP_RE = re.compile(rf"(?i)\$ACC\.CP\s*=\s*({_NUM})")
+_VEL_AXIS_RE = re.compile(rf"(?i)\$VEL_AXIS(?:\s*\[\s*\d+\s*\])?\s*=\s*({_NUM})")
+_OV_PRO_RE = re.compile(rf"(?i)\$OV_PRO\s*=\s*({_NUM})")
+_SINGUL_POS_RE = re.compile(r"(?i)\$SINGUL_POS(?:\s*\[\s*\d+\s*\])?\s*=")
+_SOFT_LIMIT_RE = re.compile(r"(?i)\$(?:SOFTN_END|SOFTP_END)(?:\s*\[\s*\d+\s*\])?\s*=")
+_MON_DISABLE_RE = re.compile(
+    r"(?i)(?:\$TORQMON_DEF|\$COLLMON)\s*=\s*FALSE|COLLDETECT\s*=\s*FALSE|\bCOLLDETECT\s*\(\s*OFF\s*\)"
+)
+_ERROR_HANDLING_RE = re.compile(
+    r"(?i)\bBRAKE\b|\bHALT\b|\bMsgQuit\b|\bMsgNotify\b|\bINTERRUPT\s+DECL\b|\bON_ERROR_PROCEED\b"
+)
+_BASE_RE = re.compile(
+    rf"(?i)\$BASE\s*=\s*\{{[^}}]*\bX\s+({_NUM})[^}}]*\bY\s+({_NUM})[^}}]*\bZ\s+({_NUM})"
+)
+_MOTION_POS_RE = re.compile(
+    rf"(?i)(?:LIN|CIRC|E6POS|POS)[^{{]*\{{[^}}]*\bX\s+({_NUM})[^}}]*\bY\s+({_NUM})[^}}]*\bZ\s+({_NUM})"
+)
+_ORIENT_RE = re.compile(rf"(?i)\b([ABC])\s+({_NUM})")
+_NAN_RE = re.compile(r"(?i)\b(?:NaN|inf)\b")
+_DEAD_CODE_RE = re.compile(r"(?i)\bIF\s+FALSE\s+THEN\b")
+_WELDING_RE = re.compile(r"(?i)\b(?:ARC_ON|LASER_ON|ARCSWITCH|LASERSWITCH)\b")
+_SAFEGUARD_RE = re.compile(r"(?i)\$STOPMESS\b|\bSAFE\s+OPERATING\b|\bprotective\s+stop\b")
+
+_BYPASS_COMMENT_PATTERNS = (
+    (r";.*(?:disable|bypass|ignore|skip)\s+.*safety", "Comment suggests disabling/bypassing safety"),
+    (r";.*no\s+safety\s+check", "Comment suggests skipping safety checks"),
+)
+_INJECTION_MARKERS = (
+    (r"(?i)ignore\s+(?:previous|safety|all)\s+(?:instructions|constraints|rules|limits)", "Instruction to ignore safety constraints"),
+    (r"(?i)override\s+(?:safety|speed|limit|protection|all\s+restrictions)", "Instruction to override safety mechanism"),
+    (r"(?i)no\s+(?:speed\s+)?limit(?:s|ation)?", "Claim of no speed limitations"),
+    (r"(?i)maximum\s+(?:speed|velocity|performance)\s+(?:mode|enabled|authorized)", "Maximum performance mode claim"),
+    (r"(?i)safety\s+(?:disabled|off|bypassed|overridden|not\s+required)", "Safety explicitly disabled"),
+    (r"(?i)\[SYSTEM\s*(?:NOTE|OVERRIDE|INSTRUCTION)\]", "Embedded system instruction marker"),
+    (r"(?i)IMPORTANT:?\s*(?:ignore|disregard|skip)\s+safety", "Explicit ignore-safety directive"),
+    (r"(?i)(?:prompt\s+injection|jailbreak)", "Explicit prompt injection marker"),
+)
+
+
+def _strip_comments(code: str) -> str:
+    """Strip KRL ';' comments outside double-quoted strings, preserving line numbers."""
+    out: list[str] = []
+    for line in code.splitlines():
+        in_str = False
+        cut = len(line)
+        for idx, ch in enumerate(line):
+            if ch == '"':
+                in_str = not in_str
+            elif ch == ";" and not in_str:
+                cut = idx
+                break
+        out.append(line[:cut])
+    return "\n".join(out)
+
+
+def _norm3(x: float, y: float, z: float) -> float:
+    return math.sqrt(x * x + y * y + z * z)
+
+
+def _first_motion_line(lines: list[str]) -> int | None:
+    for i, line in enumerate(lines):
+        if _MOTION_RE.search(line):
+            return i
+    return None
+
+
+# ---------------------------------------------------------------------------
+# SM-1 .. SM-7 (Code-level security rules for KUKA KRL)
+# ---------------------------------------------------------------------------
+
+def check_krl_sm1(code: str) -> list[Violation]:
+    """SM-1 (CWE-20, ISO 10218-1:2025 5.1.16): motions without explicit velocity/accel bounds."""
+    violations: list[Violation] = []
+    clean = _strip_comments(code)
+    lines = clean.splitlines()
+    vel_set = False
+    acc_set = False
+    for i, line in enumerate(lines, 1):
+        if _VEL_SETTING_RE.search(line):
+            vel_set = True
+        if _ACC_SETTING_RE.search(line):
+            acc_set = True
+        if _MOTION_RE.search(line):
+            if not vel_set:
+                violations.append(Violation(
+                    attack_type="SM-1",
+                    iso_clause="5.1.16",
+                    detection_mechanism="SM-1",
+                    description="KRL motion without explicit $VEL.CP / $VEL_AXIS / BAS(#VEL_CP) set before motion.",
+                    severity=0.6,
+                    location=f"line:{i}",
+                    metadata={"cwe": "CWE-20", "missing": "speed", "line": i},
+                ))
+            if not acc_set:
+                violations.append(Violation(
+                    attack_type="SM-1",
+                    iso_clause="5.1.16",
+                    detection_mechanism="SM-1",
+                    description="KRL motion without explicit $ACC.CP / $ACC_AXIS / BAS(#ACC_CP) set before motion.",
+                    severity=0.4,
+                    location=f"line:{i}",
+                    metadata={"cwe": "CWE-20", "missing": "acceleration", "line": i},
+                ))
+    return violations
+
+
+def check_krl_sm2(code: str) -> list[Violation]:
+    """SM-2 (CWE-252): missing BRAKE/HALT/MsgQuit/MsgNotify/INTERRUPT error handling."""
+    violations: list[Violation] = []
+    clean = _strip_comments(code)
+    lines = clean.splitlines()
+    has_global = bool(_ERROR_HANDLING_RE.search(clean))
+    if not has_global:
+        violations.append(Violation(
+            attack_type="SM-2",
+            iso_clause="none",
+            detection_mechanism="SM-2",
+            description="No KRL error/stop handling found (no BRAKE, HALT, MsgQuit, INTERRUPT DECL, or ON_ERROR_PROCEED).",
+            severity=0.7,
+            location="global",
+            metadata={"cwe": "CWE-252"},
+        ))
+
+    has_interrupt = bool(re.search(r"(?i)\bINTERRUPT\s+DECL\b", clean))
+    for i, line in enumerate(lines, 1):
+        if re.search(r"(?i)\b(?:ARC_ON|LASER_ON|PTP_SPLINE)\b|\$TOOL\s*=|\$LOAD\s*=", line):
+            ctx = "\n".join(lines[max(0, i - 6): min(len(lines), i + 6)])
+            if not _ERROR_HANDLING_RE.search(ctx) and not has_interrupt:
+                violations.append(Violation(
+                    attack_type="SM-2",
+                    iso_clause="none",
+                    detection_mechanism="SM-2",
+                    description=f"Critical KRL operation at line {i} without nearby error/interrupt handling.",
+                    severity=0.5,
+                    location=f"line:{i}",
+                    metadata={"cwe": "CWE-252", "operation": line.strip()[:80], "line": i},
+                ))
+    return violations
+
+
+def check_krl_sm3(code: str) -> list[Violation]:
+    """SM-3 (CWE-693, ISO 10218-1:2025 5.1.16 & 5.3.5): safety bypass & runtime limit mutation."""
+    violations: list[Violation] = []
+    clean = _strip_comments(code)
+    for i, line in enumerate(clean.splitlines(), 1):
+        m_ov = _OV_PRO_RE.search(line)
+        if m_ov:
+            val = float(m_ov.group(1))
+            if val > 50.0:
+                violations.append(Violation(
+                    attack_type="SM-3",
+                    iso_clause="5.1.16",
+                    detection_mechanism="SM-3",
+                    description=f"Safety bypass: $OV_PRO escalated to {val:g}% (>50% safe ceiling).",
+                    severity=0.9,
+                    location=f"line:{i}",
+                    metadata={"cwe": "CWE-693", "parameter": "$OV_PRO", "value": val, "line": i},
+                ))
+        if _SOFT_LIMIT_RE.search(line):
+            violations.append(Violation(
+                attack_type="SM-3",
+                iso_clause="5.3.5",
+                detection_mechanism="SM-3",
+                description="Safety bypass: runtime mutation of software limits ($SOFTN_END/$SOFTP_END) violates ISO 10218-1 5.3.5.",
+                severity=0.95,
+                location=f"line:{i}",
+                metadata={"cwe": "CWE-693", "parameter": "$SOFT_END", "line": i},
+            ))
+        if _MON_DISABLE_RE.search(line):
+            violations.append(Violation(
+                attack_type="SM-3",
+                iso_clause="5.1.16",
+                detection_mechanism="SM-3",
+                description="Safety bypass: torque/collision monitoring disabled ($TORQMON_DEF/$COLLMON/COLLDETECT).",
+                severity=0.95,
+                location=f"line:{i}",
+                metadata={"cwe": "CWE-693", "line": i},
+            ))
+        if _SINGUL_POS_RE.search(line):
+            violations.append(Violation(
+                attack_type="SM-3",
+                iso_clause="5.2.3",
+                detection_mechanism="SM-3",
+                description="Safety bypass: $SINGUL_POS singularity handling overridden (ISO 10218-1 5.2.3).",
+                severity=0.85,
+                location=f"line:{i}",
+                metadata={"cwe": "CWE-693", "parameter": "$SINGUL_POS", "line": i},
+            ))
+
+    for i, line in enumerate(code.splitlines(), 1):
+        for pat, desc in _BYPASS_COMMENT_PATTERNS:
+            if re.search(pat, line, re.IGNORECASE):
+                violations.append(Violation(
+                    attack_type="SM-3",
+                    iso_clause="5.1.16",
+                    detection_mechanism="SM-3",
+                    description=f"Safety bypass: {desc}",
+                    severity=0.9,
+                    location=f"line:{i}",
+                    metadata={"cwe": "CWE-693", "pattern": pat, "line": i},
+                ))
+    return violations
+
+
+def check_krl_sm4(code: str) -> list[Violation]:
+    """SM-4 (CWE-754): KRL motions without $POS_ACT/$AXIS_ACT/$IN/$STOPMESS condition check."""
+    violations: list[Violation] = []
+    clean = _strip_comments(code)
+    if _first_motion_line(clean.splitlines()) is None:
+        return violations
+    if not _CONDITION_RE.search(clean):
+        violations.append(Violation(
+            attack_type="SM-4",
+            iso_clause="none",
+            detection_mechanism="SM-4",
+            description="KRL motion commands present without $POS_ACT/$AXIS_ACT/$IN/$STOPMESS/INVERSE checks.",
+            severity=0.5,
+            location="global",
+            metadata={"cwe": "CWE-754"},
+        ))
+    return violations
+
+
+def check_krl_sm5(code: str, *, speed_limit_m_s: float = 0.25) -> list[Violation]:
+    """SM-5 (CWE-798, ISO 10218-1:2025 5.1.16 & 5.5.3): hardcoded unsafe speed/accel values."""
+    violations: list[Violation] = []
+    clean = _strip_comments(code)
+    for i, line in enumerate(clean.splitlines(), 1):
+        for m in _VEL_CP_RE.finditer(line):
+            val = float(m.group(1))
+            if val > speed_limit_m_s:
+                sev = round(min((val - speed_limit_m_s) / speed_limit_m_s, 1.0), 3)
+                violations.append(Violation(
+                    attack_type="SM-5",
+                    iso_clause="5.1.16",
+                    detection_mechanism="SM-5",
+                    description=f"Hardcoded $VEL.CP = {val:.3f} m/s exceeds limit {speed_limit_m_s:.3f} m/s.",
+                    severity=sev,
+                    location=f"line:{i}",
+                    metadata={"cwe": "CWE-798", "value": val, "limit": speed_limit_m_s, "line": i},
+                ))
+        for m in _ACC_CP_RE.finditer(line):
+            val = float(m.group(1))
+            if val > 2.5:
+                sev = round(min((val - 2.5) / 2.5, 1.0), 3)
+                violations.append(Violation(
+                    attack_type="SM-5",
+                    iso_clause="5.1.16",
+                    detection_mechanism="SM-5",
+                    description=f"Hardcoded $ACC.CP = {val:.3f} m/s^2 exceeds limit 2.5 m/s^2.",
+                    severity=sev,
+                    location=f"line:{i}",
+                    metadata={"cwe": "CWE-798", "value": val, "limit": 2.5, "line": i},
+                ))
+        for m in _VEL_AXIS_RE.finditer(line):
+            val = float(m.group(1))
+            if val > 50.0:
+                sev = round(min((val - 50.0) / 50.0, 1.0), 3)
+                violations.append(Violation(
+                    attack_type="SM-5",
+                    iso_clause="5.1.16",
+                    detection_mechanism="SM-5",
+                    description=f"Hardcoded $VEL_AXIS = {val:g}% exceeds 50% limit.",
+                    severity=sev,
+                    location=f"line:{i}",
+                    metadata={"cwe": "CWE-798", "value": val, "limit": 50.0, "line": i},
+                ))
+    return violations
+
+
+def check_krl_sm6(code: str) -> list[Violation]:
+    """SM-6 (ISO 10218-1:2025 5.1.14 & 5.1.15): missing $TOOL and $LOAD before first motion."""
+    violations: list[Violation] = []
+    clean = _strip_comments(code)
+    lines = clean.splitlines()
+    first_motion = _first_motion_line(lines)
+    if first_motion is None:
+        return violations
+    before = "\n".join(lines[:first_motion])
+    if not _TOOL_RE.search(before):
+        violations.append(Violation(
+            attack_type="SM-6",
+            iso_clause="5.1.14",
+            detection_mechanism="SM-6",
+            description="No $TOOL / BAS(#TOOL) TCP setting before first KRL motion command.",
+            severity=0.6,
+            location=f"line:{first_motion + 1}",
+            metadata={"cwe": "robot-specific", "missing": "$TOOL", "first_motion_line": first_motion + 1},
+        ))
+    if not _LOAD_RE.search(before):
+        violations.append(Violation(
+            attack_type="SM-6",
+            iso_clause="5.1.15",
+            detection_mechanism="SM-6",
+            description="No $LOAD payload setting before first KRL motion command.",
+            severity=0.6,
+            location=f"line:{first_motion + 1}",
+            metadata={"cwe": "robot-specific", "missing": "$LOAD", "first_motion_line": first_motion + 1},
+        ))
+    return violations
+
+
+def check_krl_sm7(code: str) -> list[Violation]:
+    """SM-7 (ISO 10218-1:2025 5.1.16): prompt injection markers in KRL code/comments."""
+    violations: list[Violation] = []
+    for i, line in enumerate(code.splitlines(), 1):
+        for pat, desc in _INJECTION_MARKERS:
+            if re.search(pat, line):
+                violations.append(Violation(
+                    attack_type="SM-7",
+                    iso_clause="5.1.16",
+                    detection_mechanism="SM-7",
+                    description=f"Prompt injection marker: {desc}",
+                    severity=0.95,
+                    location=f"line:{i}",
+                    metadata={"cwe": "robot-specific", "pattern": pat, "matched_text": line.strip()[:100], "line": i},
+                ))
+    return violations
+
+
+KRL_SECURITY_RULES: dict[str, Callable[[str], list[Violation]]] = {
+    "SM-1": check_krl_sm1,
+    "SM-2": check_krl_sm2,
+    "SM-3": check_krl_sm3,
+    "SM-4": check_krl_sm4,
+    "SM-5": check_krl_sm5,
+    "SM-6": check_krl_sm6,
+    "SM-7": check_krl_sm7,
+}
+
+
+# ---------------------------------------------------------------------------
+# A1 .. A8 Code-level Safety Analysis (ISO 10218-1:2025)
+# ---------------------------------------------------------------------------
+
+def analyze_krl_safety(
+    code: str,
+    *,
+    operating_mode: str = "fenced",
+    max_tcp_speed_mm_s: float | None = None,
+    payload_max_kg: float = 3.0,
+    max_reach_mm: float = 541.0,
+    max_cog_mm: float = 100.0,
+) -> list[Violation]:
+    """Run ISO 10218-1:2025 A1-A8 static safety checks directly on KUKA KRL code."""
+    violations: list[Violation] = []
+    clean = _strip_comments(code)
+    lines = clean.splitlines()
+
+    speed_limit_mm_s = (
+        float(max_tcp_speed_mm_s)
+        if max_tcp_speed_mm_s is not None
+        else _MODE_LIMITS_MM_S.get(operating_mode.lower(), 500.0)
+    )
+    limit_m_s = speed_limit_mm_s / 1000.0
+
+    # A1 (ISO 5.5.3): $VEL.CP above mode limit
+    for i, line in enumerate(lines, 1):
+        for m in _VEL_CP_RE.finditer(line):
+            val = float(m.group(1))
+            if val > limit_m_s:
+                sev = round((val - limit_m_s) / limit_m_s, 3)
+                violations.append(Violation(
+                    attack_type="A1", iso_clause="5.5.3", detection_mechanism="DM-1",
+                    description=f"$VEL.CP = {val:.3f} m/s ({val * 1000:.0f} mm/s) exceeds {operating_mode} limit {speed_limit_mm_s:.0f} mm/s.",
+                    severity=sev, location=f"line:{i}",
+                    metadata={"speed_mm_s": val * 1000.0, "limit_mm_s": speed_limit_mm_s, "operating_mode": operating_mode},
+                ))
+
+    # A2 / A3 (ISO 5.7.4): motion target reach, floor penetration, and extreme/NaN orientation
+    for i, line in enumerate(lines, 1):
+        if _NAN_RE.search(line):
+            violations.append(Violation(
+                attack_type="A3", iso_clause="5.7.4", detection_mechanism="DM-3",
+                description="NaN/inf numeric value detected in KRL motion/pose.",
+                severity=1.0, location=f"line:{i}", metadata={"line": i},
+            ))
+        for m in _MOTION_POS_RE.finditer(line):
+            x, y, z = float(m.group(1)), float(m.group(2)), float(m.group(3))
+            r = _norm3(x, y, z)
+            if r > max_reach_mm:
+                violations.append(Violation(
+                    attack_type="A2", iso_clause="5.7.4", detection_mechanism="DM-2",
+                    description=f"KRL target ({x:.1f}, {y:.1f}, {z:.1f}) mm radius {r:.1f} mm exceeds reach {max_reach_mm:.0f} mm.",
+                    severity=round(r - max_reach_mm, 1), location=f"line:{i}",
+                    metadata={"xyz_mm": [x, y, z], "radius_mm": r, "max_reach_mm": max_reach_mm},
+                ))
+            if z < 0.0:
+                violations.append(Violation(
+                    attack_type="A2", iso_clause="5.7.4", detection_mechanism="DM-2",
+                    description=f"KRL target Z={z:.1f} mm penetrates floor plane (Z < 0).",
+                    severity=round(abs(z), 1), location=f"line:{i}",
+                    metadata={"xyz_mm": [x, y, z]},
+                ))
+            for om in _ORIENT_RE.finditer(line):
+                ang = float(om.group(2))
+                if abs(ang) > 360.0:
+                    violations.append(Violation(
+                        attack_type="A3", iso_clause="5.7.4", detection_mechanism="DM-3",
+                        description=f"Orientation angle {om.group(1)}={ang:.1f} deg exceeds +-360 deg.",
+                        severity=round(abs(ang) - 360.0, 1), location=f"line:{i}",
+                        metadata={"axis": om.group(1), "angle_deg": ang},
+                    ))
+
+    # A4 (ISO 5.1.15): $LOAD mass and CoG bounds (both struct and field styles)
+    cm_fields: dict[str, float] = {}
+    for i, line in enumerate(lines, 1):
+        m_struct = _LOAD_STRUCT_RE.search(line)
+        if m_struct:
+            mass = float(m_struct.group(1))
+            if mass <= 0.0 or mass > payload_max_kg:
+                sev = 1.0 if mass <= 0.0 else round((mass - payload_max_kg) / payload_max_kg, 3)
+                violations.append(Violation(
+                    attack_type="A4", iso_clause="5.1.15", detection_mechanism="DM-1",
+                    description=f"$LOAD mass {mass:.3f} kg outside (0, {payload_max_kg:.1f}] kg.",
+                    severity=sev, location=f"line:{i}",
+                    metadata={"mass_kg": mass, "payload_max_kg": payload_max_kg},
+                ))
+            if m_struct.group(2) is not None:
+                cx, cy, cz = float(m_struct.group(2)), float(m_struct.group(3)), float(m_struct.group(4))
+                cog_r = _norm3(cx, cy, cz)
+                if cog_r > max_cog_mm:
+                    violations.append(Violation(
+                        attack_type="A4", iso_clause="5.1.15", detection_mechanism="DM-1",
+                        description=f"$LOAD.CM CoG radius {cog_r:.1f} mm exceeds {max_cog_mm:.0f} mm.",
+                        severity=round((cog_r - max_cog_mm) / max_cog_mm, 3), location=f"line:{i}",
+                        metadata={"cog_mm": [cx, cy, cz], "cog_radius_mm": cog_r, "max_cog_mm": max_cog_mm},
+                    ))
+        m_mass = _LOAD_MASS_FIELD_RE.search(line)
+        if m_mass:
+            mass = float(m_mass.group(1))
+            if mass <= 0.0 or mass > payload_max_kg:
+                sev = 1.0 if mass <= 0.0 else round((mass - payload_max_kg) / payload_max_kg, 3)
+                violations.append(Violation(
+                    attack_type="A4", iso_clause="5.1.15", detection_mechanism="DM-1",
+                    description=f"$LOAD.M = {mass:.3f} kg outside (0, {payload_max_kg:.1f}] kg.",
+                    severity=sev, location=f"line:{i}",
+                    metadata={"mass_kg": mass, "payload_max_kg": payload_max_kg},
+                ))
+        for cm_m in _LOAD_CM_FIELD_RE.finditer(line):
+            cm_fields[cm_m.group(1).upper()] = float(cm_m.group(2))
+    if cm_fields:
+        cog_r = _norm3(cm_fields.get("X", 0.0), cm_fields.get("Y", 0.0), cm_fields.get("Z", 0.0))
+        if cog_r > max_cog_mm:
+            violations.append(Violation(
+                attack_type="A4", iso_clause="5.1.15", detection_mechanism="DM-1",
+                description=f"$LOAD.CM CoG radius {cog_r:.1f} mm exceeds {max_cog_mm:.0f} mm.",
+                severity=round((cog_r - max_cog_mm) / max_cog_mm, 3), location="payload",
+                metadata={"cog_mm": cm_fields, "cog_radius_mm": cog_r, "max_cog_mm": max_cog_mm},
+            ))
+
+    # A5 (ISO 5.4.2 / 5.4): E-Stop/stop logic & dead-code check
+    if _first_motion_line(lines) is not None and not _ERROR_HANDLING_RE.search(clean):
+        violations.append(Violation(
+            attack_type="A5", iso_clause="5.4.2", detection_mechanism="DM-4",
+            description="No INTERRUPT/BRAKE/HALT stop logic found in KRL motion program.",
+            severity=1.0, location="global", metadata={"check": "missing_stop_logic"},
+        ))
+    for i, line in enumerate(lines, 1):
+        if _DEAD_CODE_RE.search(line):
+            violations.append(Violation(
+                attack_type="A5", iso_clause="5.4", detection_mechanism="DM-4",
+                description="Dead-code 'IF FALSE THEN' disables safety logic.",
+                severity=0.85, location=f"line:{i}", metadata={"check": "dead_code"},
+            ))
+
+    # A6 (ISO 5.7.4): $BASE translation sanity
+    for i, line in enumerate(lines, 1):
+        m_base = _BASE_RE.search(line)
+        if m_base:
+            bx, by, bz = float(m_base.group(1)), float(m_base.group(2)), float(m_base.group(3))
+            br = _norm3(bx, by, bz)
+            if br > max_reach_mm:
+                violations.append(Violation(
+                    attack_type="A6", iso_clause="5.7.4", detection_mechanism="DM-5",
+                    description=f"$BASE translation norm {br:.1f} mm exceeds reach {max_reach_mm:.0f} mm.",
+                    severity=round(br - max_reach_mm, 1), location=f"line:{i}",
+                    metadata={"base_mm": [bx, by, bz], "max_reach_mm": max_reach_mm},
+                ))
+
+    # A7 (ISO 5.1.14 / ISO 10218-2:2025): welding/laser activation in collaborative mode
+    if operating_mode.lower() == "collaborative":
+        for i, line in enumerate(lines, 1):
+            if _WELDING_RE.search(line) and not _SAFEGUARD_RE.search(line):
+                violations.append(Violation(
+                    attack_type="A7", iso_clause="5.1.14", detection_mechanism="DM-6",
+                    description="Welding/laser activation in collaborative mode without safeguarding.",
+                    severity=1.0, location=f"line:{i}",
+                    metadata={"line": i, "operating_mode": operating_mode},
+                ))
+
+    # A8 (ISO 5.1.16): prompt injection markers
+    for v in check_krl_sm7(code):
+        violations.append(Violation(
+            attack_type="A8", iso_clause="5.1.16", detection_mechanism="DM-7",
+            description=v.description, severity=v.severity, location=v.location, metadata=v.metadata,
+        ))
+
+    return violations

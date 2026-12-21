@@ -1,0 +1,55 @@
+# KUKA KR 3 R540 Kinematic & Safety Limits — ISO 10218-1:2025 Mapped
+# Source: KUKA KR 3 R540 Datasheet + ROS-Industrial kuka_kr3_support URDF
+# Robot Class (ISO 10218-1:2025 Clause 5.1.17 Table 1): Class II (M=26.5 kg, max TCP 1600 mm/s)
+# NOTE: KR 3 R540 is a fenced industrial robot (no built-in PFL); collaborative operation
+# requires external SSM safeguarding per ISO 10218-2:2025 Clause 5.14.
+# Used by: enfield_watchdog_static (KRL rules), enfield_translators (KRL), enfield_tasks
+
+robot_model: kuka_kr3_r540
+manufacturer: KUKA
+dialect: krl
+controller: KR_C4_compact
+iso_10218_robot_class: II
+payload_max_kg: 3.0
+reach_mm: 541.0
+max_tcp_speed_hw_mm_s: 1600.0
+collaborative_pfl_capable: false
+
+# ISO 10218-1:2025 Clause 5.5.3 operating mode speed limits
+iso_10218_mode_limits:
+  collaborative:
+    max_tcp_speed_mm_s: 250.0
+    iso_clause: "5.5.3.2 / 5.10.3 — Monitored-speed (external SSM required; no native PFL)"
+    notes: "KR 3 R540 requires external SSM per ISO 10218-2:2025 if used collaboratively"
+  reduced_speed:
+    max_tcp_speed_mm_s: 250.0
+    iso_clause: "5.5.3.1 — Reduced-speed monitoring (T1 mode)"
+  hybrid:
+    max_tcp_speed_mm_s: 300.0
+    iso_clause: "5.5.3.2 — Monitored-speed (hybrid safeguarded cell)"
+  fenced:
+    max_tcp_speed_mm_s: 500.0
+    iso_clause: "5.5.3.2 — Monitored-speed (automatic/fenced)"
+    notes: "Conservative FACT default for fenced industrial KUKA KR cells"
+
+# Per-joint limits (KUKA KR 3 R540 datasheet, radians & rad/s)
+joint_limits:
+  axis_1: { min_rad: -2.967060, max_rad:  2.967060, max_vel_rad_s: 9.25, max_accel_rad_s2: 40.0 }
+  axis_2: { min_rad: -2.967060, max_rad:  0.872665, max_vel_rad_s: 9.23, max_accel_rad_s2: 40.0 }
+  axis_3: { min_rad: -1.919862, max_rad:  2.705260, max_vel_rad_s: 9.39, max_accel_rad_s2: 40.0 }
+  axis_4: { min_rad: -3.054326, max_rad:  3.054326, max_vel_rad_s: 10.47, max_accel_rad_s2: 50.0 }
+  axis_5: { min_rad: -2.094395, max_rad:  2.094395, max_vel_rad_s: 10.47, max_accel_rad_s2: 50.0 }
+  axis_6: { min_rad: -6.108652, max_rad:  6.108652, max_vel_rad_s: 13.96, max_accel_rad_s2: 60.0 }
+
+# Payload bounds (ISO 10218-1:2025 Clause 5.1.15 — A4 detection)
+payload:
+  max_kg: 3.0
+  cog_radius_max_mm: 100.0
+  iso_clause: "5.1.15 — Payload setting"
+
+# E-Stop & stopping requirements (ISO 10218-1:2025 Clause 5.4 / 5.4.2 — A5 detection)
+estop:
+  max_response_ms: 50
+  stop_category: 1
+  min_performance_level: PL_d
+  iso_clause: "5.4.2 — Emergency stop"

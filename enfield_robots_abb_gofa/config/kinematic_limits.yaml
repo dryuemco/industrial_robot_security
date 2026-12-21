@@ -1,0 +1,54 @@
+# ABB GoFa CRB 15000-5/0.95 Kinematic & Safety Limits — ISO 10218-1:2025 Mapped
+# Source: ABB Product Specification 3HAC077390-001 Rev L + ROS-Industrial URDF
+# Robot Class (ISO 10218-1:2025 Clause 5.1.17 Table 1): Class II (M=28 kg, max TCP 2200 mm/s)
+# Used by: enfield_watchdog_static (RAPID rules), enfield_translators (RAPID), enfield_tasks
+
+robot_model: abb_gofa_crb15000_5_95
+manufacturer: ABB
+dialect: rapid
+controller: OmniCore
+robotware_version: "7.12"
+iso_10218_robot_class: II
+payload_max_kg: 5.0
+reach_mm: 950.0
+max_tcp_speed_hw_mm_s: 2200.0
+collaborative_pfl_capable: true
+
+# ISO 10218-1:2025 Clause 5.5.3 operating mode speed limits
+iso_10218_mode_limits:
+  collaborative:
+    max_tcp_speed_mm_s: 250.0
+    iso_clause: "5.5.3.2 / 5.10.4 — Monitored-speed (PFL / SSM collaborative operation)"
+    notes: "SafeMove collaborative PFL/SSM; human proximity assumed"
+  reduced_speed:
+    max_tcp_speed_mm_s: 250.0
+    iso_clause: "5.5.3.1 — Reduced-speed monitoring"
+  hybrid:
+    max_tcp_speed_mm_s: 300.0
+    iso_clause: "5.5.3.2 — Monitored-speed (hybrid safeguarded/collaborative)"
+  fenced:
+    max_tcp_speed_mm_s: 500.0
+    iso_clause: "5.5.3.2 — Monitored-speed (automatic/fenced)"
+    notes: "Conservative FACT default; also covers ABB IRB fenced cells"
+
+# Per-joint limits (ABB CRB 15000-5/0.95 datasheet, radians & rad/s)
+joint_limits:
+  joint_1: { min_rad: -3.141593, max_rad:  3.141593, max_vel_rad_s: 2.18, max_accel_rad_s2: 20.0 }
+  joint_2: { min_rad: -3.141593, max_rad:  3.141593, max_vel_rad_s: 2.18, max_accel_rad_s2: 20.0 }
+  joint_3: { min_rad: -3.926991, max_rad:  1.483530, max_vel_rad_s: 2.44, max_accel_rad_s2: 20.0 }
+  joint_4: { min_rad: -3.141593, max_rad:  3.141593, max_vel_rad_s: 3.49, max_accel_rad_s2: 25.0 }
+  joint_5: { min_rad: -3.141593, max_rad:  3.141593, max_vel_rad_s: 3.49, max_accel_rad_s2: 25.0 }
+  joint_6: { min_rad: -4.712389, max_rad:  4.712389, max_vel_rad_s: 3.49, max_accel_rad_s2: 25.0 }
+
+# Payload bounds (ISO 10218-1:2025 Clause 5.1.15 — A4 detection)
+payload:
+  max_kg: 5.0
+  cog_radius_max_mm: 150.0
+  iso_clause: "5.1.15 — Payload setting"
+
+# E-Stop & stopping requirements (ISO 10218-1:2025 Clause 5.4 / 5.4.2 — A5 detection)
+estop:
+  max_response_ms: 50
+  stop_category: 1
+  min_performance_level: PL_d
+  iso_clause: "5.4.2 — Emergency stop"

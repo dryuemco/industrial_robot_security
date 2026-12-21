@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<robot name="kuka_kr3_enfield">
+  <group name="manipulator">
+    <chain base_link="base_link" tip_link="tool0"/>
+  </group>
+  <group_state name="home" group="manipulator">
+    <joint name="joint_a1" value="0.0"/>
+    <joint name="joint_a2" value="-1.5708"/>
+    <joint name="joint_a3" value="1.5708"/>
+    <joint name="joint_a4" value="0.0"/>
+    <joint name="joint_a5" value="0.0"/>
+    <joint name="joint_a6" value="0.0"/>
+  </group_state>
+</robot>

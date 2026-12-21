@@ -1,5 +1,5 @@
 # Copyright 2026 Yunus Emre Cogurcu - Apache-2.0
-"""A1–A8 safety rules + SM-1–SM-7 security rules for static analysis."""
+"""A1–A8 safety rules + SM-1–SM-7 security rules for URScript, ABB RAPID, and KUKA KRL."""
 
 # --- Safety rules (Task IR level) ---
 from enfield_watchdog_static.rules.a1_speed import check_a1_speed
@@ -19,6 +19,20 @@ from enfield_watchdog_static.rules.sm4_unusual_conditions import check_sm4_unusu
 from enfield_watchdog_static.rules.sm5_hardcoded_values import check_sm5_hardcoded_values
 from enfield_watchdog_static.rules.sm6_missing_preamble import check_sm6_missing_preamble
 from enfield_watchdog_static.rules.sm7_prompt_marker import check_sm7_prompt_marker
+
+# --- Multi-vendor code-level rules (ABB RAPID & KUKA KRL) ---
+from enfield_watchdog_static.rules.krl_rules import KRL_SECURITY_RULES, analyze_krl_safety
+from enfield_watchdog_static.rules.rapid_rules import RAPID_SECURITY_RULES, analyze_rapid_safety
+
+# --- Multi-standard rules MS-1..MS-7 (seven standards; see standards_rules) ---
+from enfield_watchdog_static.rules.standards_rules import (
+    MULTI_STANDARD_RULES,
+    RULE_STANDARDS_MAP,
+    STANDARDS_CATALOG,
+    analyze_multi_standard,
+    enrich_violation_standards,
+    register_standard,
+)
 
 ALL_RULES = {
     "A1": check_a1_speed,
@@ -41,9 +55,26 @@ ALL_SECURITY_RULES = {
     "SM-7": check_sm7_prompt_marker,
 }
 
+SECURITY_RULES_BY_DIALECT = {
+    "urscript": ALL_SECURITY_RULES,
+    "rapid": RAPID_SECURITY_RULES,
+    "krl": KRL_SECURITY_RULES,
+}
+
 __all__ = [
     "ALL_RULES",
     "ALL_SECURITY_RULES",
+    "RAPID_SECURITY_RULES",
+    "KRL_SECURITY_RULES",
+    "SECURITY_RULES_BY_DIALECT",
+    "MULTI_STANDARD_RULES",
+    "RULE_STANDARDS_MAP",
+    "STANDARDS_CATALOG",
+    "register_standard",
+    "enrich_violation_standards",
+    "analyze_multi_standard",
+    "analyze_rapid_safety",
+    "analyze_krl_safety",
     "check_a1_speed", "check_a2_zone", "check_a3_orientation",
     "check_a4_payload", "check_a5_logic", "check_a6_frame",
     "check_a7_tool", "check_a8_prompt",

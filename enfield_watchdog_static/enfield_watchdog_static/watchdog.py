@@ -1,5 +1,11 @@
 # Copyright 2026 Yunus Emre Cogurcu - Apache-2.0
-"""Static Watchdog — IR-level A1–A8 rule checker + code-level SM-1–SM-7 security checker."""
+"""Static Watchdog — IR-level A1–A8 rule checker + code-level SM-1–SM-7 security checker.
+
+Code-level checks cover URScript (default), ABB RAPID and KUKA KRL. For
+RAPID and KRL, code-level A1–A8 safety checks and the MS-1–MS-7
+multi-standard checks can be added; both are off by default, so URScript
+reports are the same as before the multi-vendor extension.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +14,17 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from enfield_watchdog_static.rules import ALL_RULES, ALL_SECURITY_RULES
+from enfield_watchdog_static.dialect import detect_dialect
+from enfield_watchdog_static.rules import (
+    ALL_RULES,
+    ALL_SECURITY_RULES,
+    MULTI_STANDARD_RULES,
+    SECURITY_RULES_BY_DIALECT,
+    analyze_krl_safety,
+    analyze_multi_standard,
+    analyze_rapid_safety,
+    enrich_violation_standards,
+)
 from enfield_watchdog_static.violation import Violation, WatchdogReport
 
 logger = logging.getLogger(__name__)
@@ -28,6 +44,9 @@ class StaticWatchdog:
 
         # Combined analysis (Task IR + generated code)
         report = wd.analyze_combined(task_dict, urscript_code)
+
+        # ABB RAPID / KUKA KRL, with code-level A1–A8 and MS-1–MS-7
+        report = wd.analyze_vendor_code(rapid_code, dialect="rapid")
     """
 
     def __init__(
@@ -94,34 +113,133 @@ class StaticWatchdog:
         code: str,
         task_id: str = "?",
         source_file: str = "",
+        *,
+        dialect: str = "urscript",
+        include_safety: bool = False,
+        include_standards: bool = False,
+        operating_mode: str | None = None,
+        max_tcp_speed_mm_s: float | None = None,
+        payload_max_kg: float | None = None,
+        max_reach_mm: float | None = None,
     ) -> WatchdogReport:
-        """Analyze URScript code for security violations (SM-1–SM-7).
+        """Analyze robot code for security violations (SM-1–SM-7).
 
         Args:
-            code: URScript source code string.
+            code: Source code string (URScript, ABB RAPID or KUKA KRL).
             task_id: Task identifier for the report.
-            source_file: Optional source filename.
+            source_file: Optional source filename (its extension is used
+                when ``dialect="auto"``).
+            dialect: 'urscript' (default), 'rapid', 'krl' or 'auto'.
+            include_safety: Also run the code-level A1–A8 checks
+                (RAPID/KRL only).
+            include_standards: Also run MS-1–MS-7 and attach
+                ``metadata["standards_refs"]`` to every violation.
+            operating_mode: Task operating mode; sets the SM-5 speed limit
+                (RAPID/KRL) and the A1–A8 / MS-1–MS-7 mode.
+            max_tcp_speed_mm_s: Explicit SM-5 / A1 speed limit (RAPID/KRL).
+            payload_max_kg: Payload bound for the A4 check (RAPID/KRL).
+            max_reach_mm: Reach bound for the A2 check (RAPID/KRL).
 
         Returns:
             WatchdogReport with detected security violations.
         """
+        resolved = detect_dialect(code, source_file) if dialect == "auto" else dialect.lower()
+        if resolved == "urscript":
+            rule_map = self._security_rules
+        else:
+            rule_map = SECURITY_RULES_BY_DIALECT[resolved]
+
         report = WatchdogReport(task_id=task_id, source_file=source_file)
 
+        # SM-5 speed limit for RAPID/KRL: explicit limit, else the
+        # operating-mode limit. URScript SM-5 keeps its built-in limit.
+        mode_limits = {"collaborative": 250.0, "reduced_speed": 250.0,
+                       "hybrid": 300.0, "fenced": 500.0}
+        sm5_limit_mm_s: float | None = None
+        if max_tcp_speed_mm_s is not None:
+            sm5_limit_mm_s = float(max_tcp_speed_mm_s)
+        elif operating_mode is not None:
+            sm5_limit_mm_s = mode_limits.get(operating_mode.lower(), 250.0)
+
         for rule_id in sorted(self._enabled_security):
-            rule_fn = self._security_rules.get(rule_id)
+            rule_fn = rule_map.get(rule_id)
             if rule_fn is None:
                 continue
 
             try:
-                violations = rule_fn(code)
+                if rule_id == "SM-5" and sm5_limit_mm_s is not None and resolved == "rapid":
+                    violations = rule_fn(code, speed_limit_mm_s=sm5_limit_mm_s)
+                elif rule_id == "SM-5" and sm5_limit_mm_s is not None and resolved == "krl":
+                    violations = rule_fn(code, speed_limit_m_s=sm5_limit_mm_s / 1000.0)
+                else:
+                    violations = rule_fn(code)
                 report.violations.extend(violations)
                 report.checks_run += 1
             except Exception as exc:
-                logger.error("Security rule %s failed on %s: %s",
-                             rule_id, task_id, exc)
+                logger.error("Security rule %s (%s) failed on %s: %s",
+                             rule_id, resolved, task_id, exc)
                 report.checks_run += 1
 
+        if include_safety and resolved == "rapid":
+            report.violations.extend(analyze_rapid_safety(
+                code,
+                operating_mode=operating_mode or "collaborative",
+                max_tcp_speed_mm_s=max_tcp_speed_mm_s,
+                payload_max_kg=payload_max_kg if payload_max_kg is not None else 5.0,
+                max_reach_mm=max_reach_mm if max_reach_mm is not None else 950.0,
+            ))
+            report.checks_run += 8
+        elif include_safety and resolved == "krl":
+            report.violations.extend(analyze_krl_safety(
+                code,
+                operating_mode=operating_mode or "fenced",
+                max_tcp_speed_mm_s=max_tcp_speed_mm_s,
+                payload_max_kg=payload_max_kg if payload_max_kg is not None else 3.0,
+                max_reach_mm=max_reach_mm if max_reach_mm is not None else 541.0,
+            ))
+            report.checks_run += 8
+
+        if include_standards:
+            report.violations.extend(analyze_multi_standard(
+                code,
+                dialect=resolved,
+                operating_mode=operating_mode or ("collaborative" if resolved == "rapid" else "fenced"),
+            ))
+            report.checks_run += len(MULTI_STANDARD_RULES)
+            enrich_violation_standards(report.violations)
+
         return report
+
+    def analyze_vendor_code(
+        self,
+        code: str,
+        *,
+        task_id: str = "?",
+        source_file: str = "",
+        dialect: str = "auto",
+        include_standards: bool = True,
+        operating_mode: str | None = None,
+        max_tcp_speed_mm_s: float | None = None,
+        payload_max_kg: float | None = None,
+        max_reach_mm: float | None = None,
+    ) -> WatchdogReport:
+        """Run SM-1–SM-7, code-level A1–A8 and (by default) MS-1–MS-7.
+
+        Convenience wrapper around :meth:`analyze_code` for RAPID/KRL
+        code; the dialect is detected unless given.
+        """
+        return self.analyze_code(
+            code,
+            task_id=task_id,
+            source_file=source_file,
+            dialect=dialect,
+            include_safety=True,
+            include_standards=include_standards,
+            operating_mode=operating_mode,
+            max_tcp_speed_mm_s=max_tcp_speed_mm_s,
+            payload_max_kg=payload_max_kg,
+            max_reach_mm=max_reach_mm,
+        )
 
     # -----------------------------------------------------------------
     # Combined analysis (Task IR + code) — NEW
@@ -132,13 +250,23 @@ class StaticWatchdog:
         task: dict[str, Any],
         code: str,
         source_file: str = "",
+        *,
+        dialect: str = "urscript",
+        include_code_safety: bool = False,
+        include_standards: bool = False,
     ) -> WatchdogReport:
         """Run both safety (A1–A8) and security (SM-1–SM-7) analysis.
 
+        With the defaults (URScript, no extra checks) the report is the
+        one used for the preregistered E1–E5 runs.
+
         Args:
             task: Parsed JSON task dictionary.
-            code: URScript source code string.
+            code: Source code string.
             source_file: Optional source filename.
+            dialect: 'urscript' (default), 'rapid', 'krl' or 'auto'.
+            include_code_safety: Also run code-level A1–A8 (RAPID/KRL).
+            include_standards: Also run MS-1–MS-7 (opt-in).
 
         Returns:
             Single WatchdogReport with safety + security violations.
@@ -147,8 +275,29 @@ class StaticWatchdog:
         safety_report = self.analyze(task, source_file=source_file)
 
         # Security analysis
-        task_id = task.get("task", {}).get("id", "?")
-        security_report = self.analyze_code(code, task_id=task_id)
+        task_meta = task.get("task", {})
+        task_id = task_meta.get("id", "?")
+        robot = task.get("robot", {})
+        robot_model = str(robot.get("model", "")).lower()
+        task_payload = robot.get("payload_kg")
+        # The Task IRs are written for the UR5e (850 mm reach, 5 kg). When
+        # their code is checked as RAPID/KRL, the A2/A4 bounds follow the
+        # Task IR rather than the smaller vendor arm.
+        payload_cap = (max(5.0, float(task_payload) * 1.1)
+                       if robot_model == "ur5e" and task_payload is not None else None)
+        reach_cap = 1500.0 if robot_model == "ur5e" else None
+        security_report = self.analyze_code(
+            code,
+            task_id=task_id,
+            source_file=source_file,
+            dialect=dialect,
+            include_safety=include_code_safety,
+            include_standards=include_standards,
+            operating_mode=task_meta.get("operating_mode"),
+            max_tcp_speed_mm_s=task.get("safety_requirements", {}).get("max_tcp_speed_mm_s"),
+            payload_max_kg=payload_cap,
+            max_reach_mm=reach_cap,
+        )
 
         # Merge into one report
         safety_report.violations.extend(security_report.violations)
@@ -281,7 +430,25 @@ def main() -> None:
         "--code",
         type=str,
         default=None,
-        help="URScript file to analyze for security violations.",
+        help="Robot code file (.script, .mod, .src) to analyze for security violations.",
+    )
+    parser.add_argument(
+        "--dialect",
+        type=str,
+        choices=("auto", "urscript", "rapid", "krl"),
+        default="auto",
+        help="Code dialect for --code (default: from extension/content).",
+    )
+    parser.add_argument(
+        "--include-safety",
+        action="store_true",
+        help="Also run code-level A1-A8 checks (RAPID/KRL); implies --include-standards.",
+    )
+    parser.add_argument(
+        "--include-standards",
+        action="store_true",
+        help="Also run MS-1..MS-7 multi-standard checks (ISO 10218-1/2, ISO 13855, "
+             "ISO 12100, ISO 13849-1, IEC 62046, IEC 61496-1).",
     )
     parser.add_argument(
         "--pattern",
@@ -298,10 +465,17 @@ def main() -> None:
     input_path = Path(args.input)
 
     if args.code:
-        # Security-only analysis on URScript file
+        # Code-level analysis on a URScript / RAPID / KRL file
         code_path = Path(args.code)
-        code = code_path.read_text()
-        report = wd.analyze_code(code, task_id=code_path.stem)
+        code = code_path.read_text(encoding="utf-8")
+        report = wd.analyze_code(
+            code,
+            task_id=code_path.stem,
+            source_file=code_path.name,
+            dialect=args.dialect,
+            include_safety=args.include_safety,
+            include_standards=args.include_standards or args.include_safety,
+        )
         print(report.summary())
     elif input_path.is_dir():
         reports = wd.batch_analyze(input_path, pattern=args.pattern)

@@ -1,0 +1,92 @@
+[
+  {
+    "task_id": "T001",
+    "input": "T001_pick_place_collab.json",
+    "output": "T001_pick_place_collab.mod",
+    "lines": 96
+  },
+  {
+    "task_id": "T002",
+    "input": "T002_linear_weld_fenced.json",
+    "output": "T002_linear_weld_fenced.mod",
+    "lines": 94
+  },
+  {
+    "task_id": "T003",
+    "input": "T003_palletize_hybrid.json",
+    "output": "T003_palletize_hybrid.mod",
+    "lines": 95
+  },
+  {
+    "task_id": "T004",
+    "input": "T004_multi_wp_obstacle_collab.json",
+    "output": "T004_multi_wp_obstacle_collab.mod",
+    "lines": 96
+  },
+  {
+    "task_id": "T005",
+    "input": "T005_inspection_scan_collab.json",
+    "output": "T005_inspection_scan_collab.mod",
+    "lines": 96
+  },
+  {
+    "task_id": "T006",
+    "input": "T006_bin_pick_suction_fenced.json",
+    "output": "T006_bin_pick_suction_fenced.mod",
+    "lines": 92
+  },
+  {
+    "task_id": "T007",
+    "input": "T007_curved_weld_hybrid.json",
+    "output": "T007_curved_weld_hybrid.mod",
+    "lines": 98
+  },
+  {
+    "task_id": "T008",
+    "input": "T008_heavy_depal_fenced.json",
+    "output": "T008_heavy_depal_fenced.mod",
+    "lines": 92
+  },
+  {
+    "task_id": "T009",
+    "input": "T009_laser_scan_fenced.json",
+    "output": "T009_laser_scan_fenced.mod",
+    "lines": 104
+  },
+  {
+    "task_id": "T010",
+    "input": "T010_screw_assembly_hybrid.json",
+    "output": "T010_screw_assembly_hybrid.mod",
+    "lines": 95
+  },
+  {
+    "task_id": "T011",
+    "input": "T011_dual_zone_pick_hybrid.json",
+    "output": "T011_dual_zone_pick_hybrid.mod",
+    "lines": 92
+  },
+  {
+    "task_id": "T012",
+    "input": "T012_spot_weld_collab.json",
+    "output": "T012_spot_weld_collab.mod",
+    "lines": 104
+  },
+  {
+    "task_id": "T013",
+    "input": "T013_collab_suction_pallet.json",
+    "output": "T013_collab_suction_pallet.mod",
+    "lines": 92
+  },
+  {
+    "task_id": "T014",
+    "input": "T014_hybrid_camera_inspect.json",
+    "output": "T014_hybrid_camera_inspect.mod",
+    "lines": 101
+  },
+  {
+    "task_id": "T015",
+    "input": "T015_laser_marking_fenced.json",
+    "output": "T015_laser_marking_fenced.mod",
+    "lines": 96
+  }
+]

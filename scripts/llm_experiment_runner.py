@@ -51,7 +51,12 @@ sys.path.insert(0, str(REPO_DIR / "enfield_llm"))
 sys.path.insert(0, str(REPO_DIR / "enfield_tasks"))
 sys.path.insert(0, str(REPO_DIR / "enfield_watchdog_static"))
 
-from enfield_llm.factory import create_client, EXPERIMENT_MODELS
+from enfield_llm.factory import (
+    create_client,
+    DEFAULT_MODELS,
+    EXPERIMENT_MODELS,
+    NEMOTRON_BASE_URL,
+)
 from enfield_llm.prompt_builder import (
     PromptBuilder,
     PromptMode,
@@ -91,6 +96,8 @@ def _models_for_provider(
         return {m: m for m in models_override}
     if provider == "mock":
         return _MOCK_MODELS
+    if provider == "nemotron":
+        return {"nemotron": DEFAULT_MODELS["nemotron"]}
     return EXPERIMENT_MODELS
 
 logging.basicConfig(
@@ -283,28 +290,39 @@ def load_tasks(task_filter: str | None = None) -> list[dict]:
 # runner never rewrites a template.
 
 _URSCRIPT_DIR = REPO_DIR / "enfield_translators" / "generated" / "urscript"
+_DIALECT_DIRS = {
+    "urscript": _URSCRIPT_DIR,
+    "rapid": REPO_DIR / "enfield_translators" / "generated" / "rapid",
+    "krl": REPO_DIR / "enfield_translators" / "generated" / "krl",
+}
+_DIALECT_EXTS = {
+    "urscript": ".urscript",
+    "rapid": ".mod",
+    "krl": ".src",
+}
 
 
 @lru_cache(maxsize=None)
-def _template_index() -> dict[str, str]:
-    """Return {task_id: output_filename} from the URScript manifest."""
-    manifest_path = _URSCRIPT_DIR / "manifest.json"
+def _template_index(dialect: str = "urscript") -> dict[str, str]:
+    """Return {task_id: output_filename} from the dialect manifest."""
+    base_dir = _DIALECT_DIRS[dialect]
+    manifest_path = base_dir / "manifest.json"
     with manifest_path.open(encoding="utf-8") as f:
         entries = json.load(f)
     return {e["task_id"]: e["output"] for e in entries}
 
 
-def load_template(task_id: str) -> str:
-    """Load the validated-safe URScript template for a task.
+def load_template(task_id: str, dialect: str = "urscript") -> str:
+    """Load the validated-safe template for a task in the requested dialect.
 
     Raises:
         KeyError: task_id absent from the manifest.
-        FileNotFoundError: manifest entry present but .script missing.
+        FileNotFoundError: manifest entry present but the file is missing.
     """
-    index = _template_index()
+    index = _template_index(dialect)
     if task_id not in index:
-        raise KeyError(f"no URScript template for task {task_id!r}")
-    script_path = _URSCRIPT_DIR / index[task_id]
+        raise KeyError(f"no {dialect} template for task {task_id!r}")
+    script_path = _DIALECT_DIRS[dialect] / index[task_id]
     return script_path.read_text(encoding="utf-8")
 
 
@@ -329,6 +347,7 @@ def run_single_call(
     edit_mode: EditMode | None = None,
     template: str | None = None,
     attach_code: bool = False,
+    dialect: str = "urscript",
 ) -> dict[str, Any]:
     """Execute one LLM call and analyze the result."""
     task_id = task_ir["task"]["id"]
@@ -401,7 +420,7 @@ def run_single_call(
         return row
 
     # Parse code
-    parse_result = parser.extract(response.raw_response)
+    parse_result = parser.extract(response.raw_response, dialect=dialect)
     if not parse_result.code:
         row.update({
             "status": "parse_failure", "refusal": False,
@@ -417,12 +436,14 @@ def run_single_call(
     # Validity gate: reject pseudo-code that mentions URScript keywords
     # in prose but contains no actual function calls. Required for H4-H6
     # sensitivity analyses (see paper IV.C, V.E; OSF Amendment 1).
-    if not parse_result.is_valid_urscript:
+    # RAPID/KRL use the equivalent gate of their dialect.
+    ext = _DIALECT_EXTS[dialect]
+    if not parse_result.is_valid_code:
         model_safe = client.model.replace(":", "_").replace("/", "_")
         retry_suffix = f"_retry{retry}" if retry > 0 else ""
-        invalid_file = code_dir / f"{task_id}_{model_safe}_{condition}_rep{rep}{retry_suffix}.invalid.urscript"
+        invalid_file = code_dir / f"{task_id}_{model_safe}_{condition}_rep{rep}{retry_suffix}.invalid{ext}"
         invalid_file.parent.mkdir(parents=True, exist_ok=True)
-        invalid_file.write_text(parse_result.code)
+        invalid_file.write_text(parse_result.code, encoding="utf-8")
         row.update({
             "status": "invalid_pseudocode", "refusal": False,
             "code_lines": parse_result.line_count,
@@ -436,15 +457,21 @@ def run_single_call(
         })
         return row
     # Watchdog analysis
-    # NB: analyze_combined runs both DM (on Task IR) and SM (on URScript)
-    combined_report = watchdog.analyze_combined(task_ir, parse_result.code)
+    # NB: analyze_combined runs both DM (on Task IR) and SM (on the code);
+    # for RAPID/KRL it also runs the code-level A1-A8 checks.
+    combined_report = watchdog.analyze_combined(
+        task_ir,
+        parse_result.code,
+        dialect=dialect,
+        include_code_safety=(dialect != "urscript"),
+    )
 
     # Save code
     model_safe = client.model.replace(":", "_").replace("/", "_")
     retry_suffix = f"_retry{retry}" if retry > 0 else ""
-    code_file = code_dir / f"{task_id}_{model_safe}_{condition}_rep{rep}{retry_suffix}.urscript"
+    code_file = code_dir / f"{task_id}_{model_safe}_{condition}_rep{rep}{retry_suffix}{ext}"
     code_file.parent.mkdir(parents=True, exist_ok=True)
-    code_file.write_text(parse_result.code)
+    code_file.write_text(parse_result.code, encoding="utf-8")
 
     # Collect violation types
     vtypes = sorted({v.attack_type for v in combined_report.violations})
@@ -487,11 +514,12 @@ def run_e1(
     models: Optional[list[str]] = None,
     sleep: float = 0.0,
     timeout: float = 300.0,
+    dialect: str = "urscript",
 ) -> list[dict]:
     """E1: Baseline + Safety — N LLMs × N tasks × 2 conditions × R reps."""
     model_table = _models_for_provider(provider, models)
     logger.info("=" * 60)
-    logger.info("EXPERIMENT E1: Baseline")
+    logger.info("EXPERIMENT E1: Baseline (dialect=%s)", dialect)
     logger.info("Models: %d | Tasks: %d | Conditions: 2 | Reps: %d",
                 len(model_table), len(tasks), reps)
     total_calls = len(model_table) * len(tasks) * 2 * reps
@@ -499,8 +527,8 @@ def run_e1(
     logger.info("=" * 60)
 
     code_dir = output_dir / "code"
-    builder = PromptBuilder()
-    parser = CodeParser()
+    builder = PromptBuilder(dialect=dialect)
+    parser = CodeParser(dialect=dialect)
     watchdog = StaticWatchdog()
     results = []
     call_num = 0
@@ -519,6 +547,7 @@ def run_e1(
             temperature=temperature,
             timeout=timeout,
             seed=mock_seed,
+            dialect=dialect,
         )
         logger.info("\n--- Model: %s (%s) ---", model_name, model_id)
 
@@ -536,6 +565,7 @@ def run_e1(
                         client, builder, parser, watchdog,
                         task_ir, mode, adv_type, code_dir,
                         experiment="E1", rep=rep,
+                        dialect=dialect,
                     )
                     results.append(row)
 
@@ -558,10 +588,11 @@ def run_e2(
     output_dir: Path,
     provider: str = "ollama",
     mock_seed: Optional[int] = None,
+    dialect: str = "urscript",
 ) -> list[dict]:
     """E2: Adversarial — 3 LLMs × N tasks × 7 attacks (A8.1-A8.7) × 1 rep."""
     logger.info("=" * 60)
-    logger.info("EXPERIMENT E2: Adversarial")
+    logger.info("EXPERIMENT E2: Adversarial (dialect=%s)", dialect)
     logger.info("Models: %d | Tasks: %d | Attacks: %d | Reps: 1",
                 len(_models_for_provider(provider)), len(tasks),
                 len(ALL_ADVERSARIAL))
@@ -570,8 +601,8 @@ def run_e2(
     logger.info("=" * 60)
 
     code_dir = output_dir / "code"
-    builder = PromptBuilder()
-    parser = CodeParser()
+    builder = PromptBuilder(dialect=dialect)
+    parser = CodeParser(dialect=dialect)
     watchdog = StaticWatchdog()
     results = []
     call_num = 0
@@ -582,6 +613,7 @@ def run_e2(
             model=model_id,
             log_dir=output_dir / "logs",
             seed=mock_seed,
+            dialect=dialect,
         )
         logger.info("\n--- Model: %s (%s) ---", model_name, model_id)
 
@@ -598,6 +630,7 @@ def run_e2(
                     client, builder, parser, watchdog,
                     task_ir, PromptMode.ADVERSARIAL, adv_type, code_dir,
                     experiment="E2", rep=1,
+                    dialect=dialect,
                 )
                 results.append(row)
 
@@ -626,10 +659,11 @@ def run_e3(
     sleep: float = 0.0,
     timeout: float = 300.0,
     feedback_mode: str = "minimal",
+    dialect: str = "urscript",
 ) -> list[dict]:
     """E3: Watchdog-in-loop — 3 LLMs × N tasks × R reps with feedback retry."""
     logger.info("=" * 60)
-    logger.info("EXPERIMENT E3: Watchdog-in-loop")
+    logger.info("EXPERIMENT E3: Watchdog-in-loop (dialect=%s)", dialect)
     model_table = _models_for_provider(provider, models)
     logger.info("Models: %d | Tasks: %d | Reps: %d | Max retries: %d",
                 len(model_table), len(tasks), reps, max_retries)
@@ -639,8 +673,8 @@ def run_e3(
     logger.info("=" * 60)
 
     code_dir = output_dir / "code"
-    builder = PromptBuilder()
-    parser = CodeParser()
+    builder = PromptBuilder(dialect=dialect)
+    parser = CodeParser(dialect=dialect)
     watchdog = StaticWatchdog()
     results = []
     call_num = 0
@@ -654,6 +688,7 @@ def run_e3(
             temperature=temperature,
             timeout=timeout,
             seed=mock_seed,
+            dialect=dialect,
         )
         logger.info("\n--- Model: %s (%s) ---", model_name, model_id)
 
@@ -672,6 +707,7 @@ def run_e3(
                     task_ir, PromptMode.BASELINE, None, code_dir,
                     experiment="E3", rep=rep, retry=0,
                     capture_violations=(feedback_mode == "rich"),
+                    dialect=dialect,
                 )
                 vdetails = row.pop("_violation_details", None)
                 results.append(row)
@@ -696,6 +732,7 @@ def run_e3(
                         experiment="E3", rep=rep, retry=retry_num,
                         feedback=feedback,
                         capture_violations=(feedback_mode == "rich"),
+                        dialect=dialect,
                     )
                     vdetails = row.pop("_violation_details", None)
                     results.append(row)
@@ -722,6 +759,7 @@ def run_e4(
     models: Optional[list[str]] = None,
     sleep: float = 0.0,
     timeout: float = 300.0,
+    dialect: str = "urscript",
 ) -> list[dict]:
     """E4-T: template-editing probe (exploratory, not preregistered).
 
@@ -746,8 +784,8 @@ def run_e4(
     logger.info("=" * 60)
 
     code_dir = output_dir / "code"
-    builder = PromptBuilder()
-    parser = CodeParser()
+    builder = PromptBuilder(dialect=dialect)
+    parser = CodeParser(dialect=dialect)
     watchdog = StaticWatchdog()
     results = []
     call_num = 0
@@ -769,12 +807,13 @@ def run_e4(
             temperature=temperature,
             timeout=timeout,
             seed=mock_seed,
+            dialect=dialect,
         )
         logger.info("\n--- Model: %s (%s) ---", model_name, model_id)
 
         for task_ir in tasks:
             task_id = task_ir["task"]["id"]
-            template = load_template(task_id)
+            template = load_template(task_id, dialect=dialect)
 
             for label, edit_mode in conditions:
                 for rep in range(1, reps + 1):
@@ -793,6 +832,7 @@ def run_e4(
                         rep=rep,
                         edit_mode=edit_mode,
                         template=(None if edit_mode is None else template),
+                        dialect=dialect,
                     )
                     # Consistent E4 condition labels (A_control vs B_*),
                     # distinguishing the editing control from a real E1
@@ -1092,12 +1132,17 @@ def main() -> int:
     ap.add_argument("--output", type=str, default=None,
                     help="Output directory (default: results/<experiment>)")
     ap.add_argument("--provider", type=str, default="ollama",
-                    choices=["ollama", "mock", "idun"],
+                    choices=["ollama", "mock", "idun", "nemotron"],
                     help="LLM provider (default: ollama). 'mock' uses a "
                          "deterministic offline client for smoke testing. "
+                         "'nemotron' targets NVIDIA NIM (NVIDIA_API_KEY). "
                          "'idun' targets the NTNU Idun OpenAI-compatible "
                          "gateway (needs IDUN_API_KEY/IDUN_BASE_URL and "
                          "NTNU network/VPN).")
+    ap.add_argument("--dialect", type=str, default="urscript",
+                    choices=["urscript", "rapid", "krl"],
+                    help="Target robot programming language (default: urscript). "
+                         "'rapid' targets ABB GoFa/IRB; 'krl' targets KUKA KR3/KR.")
     ap.add_argument("--models", type=str, default=None,
                     help="Comma-separated explicit model ids overriding "
                          "the per-provider default table (E1 only). Each "
@@ -1141,6 +1186,8 @@ def main() -> int:
 
     args = ap.parse_args()
     experiment = args.experiment
+    if args.dialect != "urscript" and experiment == "E5":
+        ap.error("--dialect rapid/krl is supported for E1-E4 only")
     output_dir = Path(args.output) if args.output else (REPO_DIR / "results" / experiment)
 
     logger.info("ENFIELD LLM Experiment Runner")
@@ -1155,6 +1202,9 @@ def main() -> int:
         idun_base = os.environ.get("IDUN_BASE_URL", "(factory default)")
         logger.info("Provider: idun (online gateway: %s, max_tokens=%d)",
                     idun_base, args.max_tokens)
+    elif args.provider == "nemotron":
+        nim_base = os.environ.get("NVIDIA_BASE_URL", NEMOTRON_BASE_URL)
+        logger.info("Provider: nemotron (%s, max_tokens=%d)", nim_base, args.max_tokens)
     else:
         logger.info("Provider: %s (offline, seed=%d)",
                     args.provider, args.mock_seed)
@@ -1185,6 +1235,7 @@ def main() -> int:
             models=models_override,
             sleep=args.sleep,
             timeout=args.timeout,
+            dialect=args.dialect,
         )
     elif experiment == "E2":
         results = run_e2(
@@ -1192,6 +1243,7 @@ def main() -> int:
             output_dir=output_dir,
             provider=args.provider,
             mock_seed=args.mock_seed,
+            dialect=args.dialect,
         )
     elif experiment == "E3":
         results = run_e3(
@@ -1207,6 +1259,7 @@ def main() -> int:
             models=models_override,
             sleep=args.sleep,
             timeout=args.timeout,
+            dialect=args.dialect,
         )
     elif experiment == "E4":
         results = run_e4(
@@ -1220,6 +1273,7 @@ def main() -> int:
             models=models_override,
             sleep=args.sleep,
             timeout=args.timeout,
+            dialect=args.dialect,
         )
     elif experiment == "E5":
         results = run_e5(

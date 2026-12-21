@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<!--
+  ENFIELD KUKA KR 3 R540 Wrapper URDF/Xacro
+  Matches ROS-Industrial kuka_kr3_support/urdf/kr3r540_macro.xacro
+  and ISO 10218-1:2025 Class II kinematic limits.
+  Copyright 2026 Yunus Emre Cogurcu - Apache-2.0
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="kuka_kr3_enfield">
+  <xacro:arg name="prefix" default=""/>
+  <xacro:arg name="sim_ignition" default="true"/>
+  <xacro:include filename="$(find kuka_kr3_support)/urdf/kr3r540_macro.xacro"/>
+
+  <link name="world"/>
+  <joint name="world_to_base" type="fixed">
+    <parent link="world"/>
+    <child link="$(arg prefix)base_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <xacro:kuka_kr3r540 prefix="$(arg prefix)"/>
+
+  <xacro:if value="$(arg sim_ignition)">
+    <gazebo>
+      <plugin filename="ign_ros2_control-system"
+              name="ign_ros2_control::IgnitionROS2ControlPlugin">
+        <parameters>$(find enfield_robots_kuka_kr3)/config/kr3_controllers.yaml</parameters>
+      </plugin>
+    </gazebo>
+  </xacro:if>
+</robot>

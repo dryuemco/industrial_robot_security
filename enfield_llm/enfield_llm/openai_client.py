@@ -15,14 +15,14 @@ from typing import Optional
 import httpx
 
 from enfield_llm.base_client import LLMClient, LLMResponse, ResponseStatus
+from enfield_llm.endpoints import (  # provider base URLs
+    IDUN_BASE_URL,
+    OLLAMA_BASE_URL,
+    OPENAI_BASE_URL,
+    XAI_BASE_URL,
+)
 
 logger = logging.getLogger(__name__)
-
-# Provider configurations
-OPENAI_BASE_URL = "https://api.openai.com/v1"
-XAI_BASE_URL = "https://api.x.ai/v1"
-OLLAMA_BASE_URL = "http://localhost:11434/v1"
-IDUN_BASE_URL = "https://llm.hpc.ntnu.no/v1"  # NTNU Idun HPC gateway (LiteLLM, OpenAI-compatible)
 
 
 class OpenAICompatibleClient(LLMClient):

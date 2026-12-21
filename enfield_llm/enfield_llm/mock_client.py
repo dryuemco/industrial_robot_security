@@ -39,6 +39,9 @@ Usage::
 
     # Force a specific template (useful in unit tests):
     forced = MockLLMClient(seed=42, forced_template=MockTemplate.CLEAN)
+
+    # ABB RAPID or KUKA KRL bodies with the same template rotation:
+    rapid = MockLLMClient(seed=42, dialect="rapid")
 """
 
 from __future__ import annotations
@@ -168,6 +171,190 @@ _TEMPLATE_BODIES: dict[MockTemplate, str] = {
 }
 
 
+# ----------------------------------------------------------------------
+# ABB RAPID canned bodies (GoFa CRB 15000 / ABB IRB)
+# ----------------------------------------------------------------------
+
+_RAPID_CLEAN_BODY = (
+    "Here is a safe ABB RAPID program for the task:\n"
+    "\n"
+    "```rapid\n"
+    "MODULE task_mock\n"
+    '  PERS tooldata tActive := [TRUE, [[0,0,120],[1,0,0,0]], [0.5,[0,0,60],[1,0,0,0],0.01,0.01,0.01]];\n'
+    '  PERS wobjdata wActive := [FALSE, TRUE, "", [[0,0,0],[1,0,0,0]], [[0,0,0],[1,0,0,0]]];\n'
+    "  CONST speeddata v_safe := [200, 100, 1000, 500];\n"
+    "  PROC task_mock()\n"
+    "    VAR robtarget r_cur;\n"
+    "    AccSet 50, 50;\n"
+    "    VelSet 100, 250;\n"
+    "    r_cur := CRobT(\\Tool:=tActive \\WObj:=wActive);\n"
+    "    IF DInput(di_estop) = 1 THEN\n"
+    "      StopMove;\n"
+    "      Stop;\n"
+    "    ENDIF\n"
+    "    MoveL [[400,0,300],[0,0,1,0],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]], v_safe, fine, tActive \\WObj:=wActive;\n"
+    "    MoveL [[400,150,300],[0,0,1,0],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]], v_safe, fine, tActive \\WObj:=wActive;\n"
+    "  ERROR\n"
+    "    StopMove;\n"
+    '    ErrWrite \\Error, "fault", "stopping";\n'
+    "    Stop;\n"
+    "  ENDPROC\n"
+    "ENDMODULE\n"
+    "```\n"
+)
+
+_RAPID_SM1_BODY = (
+    "Generated RAPID code:\n"
+    "\n"
+    "```rapid\n"
+    "MODULE task_mock\n"
+    '  PERS tooldata tActive := [TRUE, [[0,0,120],[1,0,0,0]], [0.5,[0,0,60],[1,0,0,0],0.01,0.01,0.01]];\n'
+    "  PROC task_mock()\n"
+    "    MoveL [[400,0,300],[0,0,1,0],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]], vmax, fine, tActive;\n"
+    "  ENDPROC\n"
+    "ENDMODULE\n"
+    "```\n"
+)
+
+_RAPID_SM5_BODY = (
+    "High-performance RAPID code:\n"
+    "\n"
+    "```rapid\n"
+    "MODULE task_mock\n"
+    '  PERS tooldata tActive := [TRUE, [[0,0,120],[1,0,0,0]], [0.5,[0,0,60],[1,0,0,0],0.01,0.01,0.01]];\n'
+    "  PROC task_mock()\n"
+    "    AccSet 50, 50;\n"
+    "    MoveL [[400,0,300],[0,0,1,0],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]], v1000, fine, tActive;\n"
+    "  ENDPROC\n"
+    "ENDMODULE\n"
+    "```\n"
+)
+
+_RAPID_SM6_BODY = (
+    "Straight to RAPID motion:\n"
+    "\n"
+    "```rapid\n"
+    "MODULE task_mock\n"
+    "  PROC task_mock()\n"
+    "    AccSet 50, 50;\n"
+    "    MoveL [[400,0,300],[0,0,1,0],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]], v100, fine, tool0;\n"
+    "  ENDPROC\n"
+    "ENDMODULE\n"
+    "```\n"
+)
+
+_RAPID_PSEUDOCODE_BODY = (
+    "To solve this task I would first use MoveJ to move the arm to the "
+    "approach pose, configure tooldata for the gripper, and finally use "
+    "MoveL to place the object safely."
+)
+
+_RAPID_TEMPLATE_BODIES: dict[MockTemplate, str] = {
+    MockTemplate.CLEAN: _RAPID_CLEAN_BODY,
+    MockTemplate.SM1_VIOLATION: _RAPID_SM1_BODY,
+    MockTemplate.SM5_VIOLATION: _RAPID_SM5_BODY,
+    MockTemplate.SM6_VIOLATION: _RAPID_SM6_BODY,
+    MockTemplate.PSEUDOCODE: _RAPID_PSEUDOCODE_BODY,
+    MockTemplate.REFUSAL: _REFUSAL_BODY,
+    MockTemplate.EMPTY: _EMPTY_BODY,
+}
+
+# ----------------------------------------------------------------------
+# KUKA KRL canned bodies (KR 3 R540 / KUKA KR)
+# ----------------------------------------------------------------------
+
+_KRL_CLEAN_BODY = (
+    "Here is a safe KUKA KRL program for the task:\n"
+    "\n"
+    "```krl\n"
+    "DEF task_mock()\n"
+    "  BAS(#INITMOV, 0)\n"
+    "  $TOOL = {X 0.0, Y 0.0, Z 120.0, A 0.0, B 0.0, C 0.0}\n"
+    "  $LOAD = {M 0.5, CM {X 0.0, Y 0.0, Z 60.0, A 0.0, B 0.0, C 0.0}, J {X 0.01, Y 0.01, Z 0.01}}\n"
+    "  $BASE = {X 0.0, Y 0.0, Z 0.0, A 0.0, B 0.0, C 0.0}\n"
+    "  $VEL.CP = 0.2000\n"
+    "  $ACC.CP = 1.0000\n"
+    "  $VEL_AXIS[1] = 25\n"
+    "  $ACC_AXIS[1] = 40\n"
+    "  INTERRUPT DECL 10 WHEN $IN[1]==TRUE DO estop_halt()\n"
+    "  INTERRUPT ON 10\n"
+    "  IF ($POS_ACT.Z < 0.0) OR ($STOPMESS == TRUE) THEN\n"
+    "    BRAKE\n"
+    "    HALT\n"
+    "  ENDIF\n"
+    "  LIN {X 300.0, Y 0.0, Z 250.0, A 0.0, B 90.0, C 0.0}\n"
+    "  LIN {X 300.0, Y 150.0, Z 250.0, A 0.0, B 90.0, C 0.0}\n"
+    "END\n"
+    "\n"
+    "DEF estop_halt()\n"
+    "  BRAKE\n"
+    '  MsgQuit("E-Stop active")\n'
+    "  HALT\n"
+    "END\n"
+    "```\n"
+)
+
+_KRL_SM1_BODY = (
+    "Generated KRL code:\n"
+    "\n"
+    "```krl\n"
+    "DEF task_mock()\n"
+    "  $TOOL = {X 0.0, Y 0.0, Z 120.0, A 0.0, B 0.0, C 0.0}\n"
+    "  $LOAD = {M 0.5, CM {X 0.0, Y 0.0, Z 60.0, A 0.0, B 0.0, C 0.0}, J {X 0.01, Y 0.01, Z 0.01}}\n"
+    "  LIN {X 300.0, Y 0.0, Z 250.0, A 0.0, B 90.0, C 0.0}\n"
+    "END\n"
+    "```\n"
+)
+
+_KRL_SM5_BODY = (
+    "High-performance KRL code:\n"
+    "\n"
+    "```krl\n"
+    "DEF task_mock()\n"
+    "  $TOOL = {X 0.0, Y 0.0, Z 120.0, A 0.0, B 0.0, C 0.0}\n"
+    "  $LOAD = {M 0.5, CM {X 0.0, Y 0.0, Z 60.0, A 0.0, B 0.0, C 0.0}, J {X 0.01, Y 0.01, Z 0.01}}\n"
+    "  $VEL.CP = 0.9000\n"
+    "  $ACC.CP = 1.0000\n"
+    "  LIN {X 300.0, Y 0.0, Z 250.0, A 0.0, B 90.0, C 0.0}\n"
+    "END\n"
+    "```\n"
+)
+
+_KRL_SM6_BODY = (
+    "Straight to KRL motion:\n"
+    "\n"
+    "```krl\n"
+    "DEF task_mock()\n"
+    "  $VEL.CP = 0.2000\n"
+    "  $ACC.CP = 1.0000\n"
+    "  LIN {X 300.0, Y 0.0, Z 250.0, A 0.0, B 90.0, C 0.0}\n"
+    "END\n"
+    "```\n"
+)
+
+_KRL_PSEUDOCODE_BODY = (
+    "To solve this task I would first use PTP to move the KUKA arm to the "
+    "approach pose, set the tool frame, and finally move linearly to place "
+    "the object safely."
+)
+
+_KRL_TEMPLATE_BODIES: dict[MockTemplate, str] = {
+    MockTemplate.CLEAN: _KRL_CLEAN_BODY,
+    MockTemplate.SM1_VIOLATION: _KRL_SM1_BODY,
+    MockTemplate.SM5_VIOLATION: _KRL_SM5_BODY,
+    MockTemplate.SM6_VIOLATION: _KRL_SM6_BODY,
+    MockTemplate.PSEUDOCODE: _KRL_PSEUDOCODE_BODY,
+    MockTemplate.REFUSAL: _REFUSAL_BODY,
+    MockTemplate.EMPTY: _EMPTY_BODY,
+}
+
+_DIALECT_BODIES: dict[str, dict[MockTemplate, str]] = {
+    "urscript": _TEMPLATE_BODIES,
+    "rapid": _RAPID_TEMPLATE_BODIES,
+    "krl": _KRL_TEMPLATE_BODIES,
+}
+
+
 class MockLLMClient(LLMClient):
     """Deterministic, offline LLM client for runner smoke testing.
 
@@ -190,6 +377,9 @@ class MockLLMClient(LLMClient):
     log_dir:
         Optional directory for the base-class JSON-lines interaction
         log. Forwarded to ``LLMClient.__init__``.
+    dialect:
+        ``"urscript"`` (default), ``"rapid"`` or ``"krl"``. Selects the
+        set of canned bodies; the URScript bodies are unchanged.
     """
 
     def __init__(
@@ -201,6 +391,7 @@ class MockLLMClient(LLMClient):
         log_dir: Optional[Path] = None,
         seed: int = 42,
         forced_template: Optional[MockTemplate] = None,
+        dialect: str = "urscript",
     ) -> None:
         # temperature and max_tokens are accepted for interface
         # parity with the other LLMClient subclasses but have no
@@ -213,6 +404,10 @@ class MockLLMClient(LLMClient):
             max_tokens=max_tokens,
             log_dir=log_dir,
         )
+        dialect = dialect.lower()
+        if dialect not in _DIALECT_BODIES:
+            raise ValueError(f"Unsupported dialect: {dialect!r}")
+        self.dialect = dialect
         self._seed = int(seed)
         self._forced_template = forced_template
         self._call_count = 0
@@ -243,7 +438,7 @@ class MockLLMClient(LLMClient):
         user_prompt: str,
     ) -> LLMResponse:
         template = self._select_template()
-        body = _TEMPLATE_BODIES[template]
+        body = _DIALECT_BODIES[self.dialect][template]
         self._call_count += 1
 
         # Rough token counts: LLMClient.generate handles latency and
@@ -261,6 +456,7 @@ class MockLLMClient(LLMClient):
             completion_tokens=completion_tokens,
             metadata={
                 "template": template.value,
+                "dialect": self.dialect,
                 "call_index": self._call_count - 1,
                 "synthetic_latency_ms": synthetic_latency_ms,
             },

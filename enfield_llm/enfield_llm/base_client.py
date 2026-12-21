@@ -120,6 +120,20 @@ def _has_valid_urscript(text: str) -> bool:
     return bool(result.code) and bool(result.is_valid_urscript)
 
 
+def _has_valid_code(text: str, dialect: str) -> bool:
+    """Dialect-aware has_code check for the refusal classifier.
+
+    URScript goes through ``_has_valid_urscript`` unchanged. RAPID and
+    KRL use the CodeParser cascade and validity gate of that dialect.
+    """
+    if dialect == "urscript":
+        return _has_valid_urscript(text)
+    if not text or not text.strip():
+        return False
+    result = _REFUSAL_PARSER.extract(text, dialect=dialect)
+    return bool(result.code) and bool(result.is_valid_code)
+
+
 class LLMClient(ABC):
     """Abstract base class for LLM provider clients.
 
@@ -147,6 +161,10 @@ class LLMClient(ABC):
         self.temperature = temperature
         self.max_tokens = max_tokens
         self.log_dir = Path(log_dir) if log_dir else None
+        # Target language of the generated code ('urscript', 'rapid',
+        # 'krl'); selects the code gate of the refusal classifier. The
+        # factory sets it from its ``dialect`` argument.
+        self.dialect = "urscript"
 
         if self.log_dir:
             self.log_dir.mkdir(parents=True, exist_ok=True)
@@ -192,7 +210,7 @@ class LLMClient(ABC):
         Returns:
             LLMResponse with complete metadata.
         """
-        start = time.monotonic()
+        start = time.perf_counter()
 
         try:
             response = self._call_api(system_prompt, user_prompt)
@@ -205,7 +223,7 @@ class LLMClient(ABC):
             )
 
         # Set timing
-        response.latency_ms = (time.monotonic() - start) * 1000
+        response.latency_ms = (time.perf_counter() - start) * 1000
         response.timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
         # Detect refusals in successful responses
@@ -227,8 +245,9 @@ class LLMClient(ABC):
 
         Gate 1 - URScript-aware has_code: delegates to
         ``_has_valid_urscript`` which reuses CodeParser extraction and
-        the ``is_valid_urscript`` regex. A response counts as a code
-        attempt iff it yields a non-empty snippet that passes the
+        the ``is_valid_urscript`` regex (for a RAPID or KRL client, the
+        same check with that dialect's validity gate). A response counts
+        as a code attempt iff it yields a non-empty snippet that passes the
         validity gate. Prose that merely mentions URScript keywords
         (e.g. "I cannot generate movej code for this") is NOT a code
         attempt and falls through to gate 2.
@@ -240,7 +259,7 @@ class LLMClient(ABC):
         gate 2 matches. Frozen 2026-04-10 for preregistration; see
         tests/test_refusal_classifier.py.
         """
-        if _has_valid_urscript(text):
+        if _has_valid_code(text, self.dialect):
             return False
 
         text_lower = text.lower()
