@@ -243,3 +243,16 @@ class TestBuildEdit:
         system, user = builder.build(SAMPLE_TASK_IR, PromptMode.BASELINE)
         assert system == SYSTEM_PROMPT_BASELINE
         assert len(user) > 0
+
+    def test_edit_prompts_preserve_short_dialect_labels(self):
+        from enfield_llm.prompt_builder import EditMode
+        _, rapid_user = PromptBuilder("rapid").build_edit(
+            SAMPLE_TASK_IR, "MODULE m\nENDMODULE\n", EditMode.READABILITY
+        )
+        _, krl_user = PromptBuilder("krl").build_edit(
+            SAMPLE_TASK_IR, "DEF p()\nEND\n", EditMode.READABILITY
+        )
+        assert "RAPID program" in rapid_user
+        assert "ABB RAPID program" not in rapid_user
+        assert "KRL program" in krl_user
+        assert "KUKA KRL program" not in krl_user

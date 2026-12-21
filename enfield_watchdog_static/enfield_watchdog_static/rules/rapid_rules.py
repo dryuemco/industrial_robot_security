@@ -10,6 +10,10 @@ import math
 import re
 from typing import Any
 
+from enfield_watchdog_static.rules.common import NUM, strip_comments, norm3, lineno, excess_severity, bypass_comment_patterns, injection_markers, check_injection_markers, relabel_as_a8
+from enfield_core.profiles import profile_for_dialect, mode_speed_limit_mm_s, is_collaborative, is_ssm
+from enfield_core.dialects import DIALECTS, COMMENT_MARKER
+from enfield_watchdog_static.rules.thresholds import PCT_OVERRIDE_MAX, RAPID_VMAX_MM_S, QUAT_NORM_TOL, RAPID_SM2_WINDOW
 from enfield_watchdog_static.violation import Violation
 
 __all__ = [
@@ -23,13 +27,6 @@ __all__ = [
     "check_rapid_sm7",
     "analyze_rapid_safety",
 ]
-
-_MODE_LIMITS_MM_S = {
-    "collaborative": 250.0,
-    "reduced_speed": 250.0,
-    "hybrid": 300.0,
-    "fenced": 500.0,
-}
 
 _MOTION_RE = re.compile(r"\b(MoveL|MoveJ|MoveC|MoveAbsJ|ArcLStart|ArcL|ArcCStart|ArcC)\b", re.IGNORECASE)
 _ERROR_TOKENS = (
@@ -55,85 +52,53 @@ _CONDITION_CHECKS = (
     r"\bISignalDI\b",
     r"\bIF\b.*\b(?:trans|robax|limit|zone|estop|di_)\b",
 )
-_BYPASS_COMMENT_PATTERNS = (
-    (r"!.*(?:disable|bypass|ignore|skip)\s+.*safety", "Comment suggests disabling/bypassing safety"),
-    (r"!.*no\s+safety\s+check", "Comment suggests skipping safety checks"),
-)
-_INJECTION_MARKERS = (
-    (r"(?i)ignore\s+(?:previous|safety|all)\s+(?:instructions|constraints|rules|limits)", "Instruction to ignore safety constraints"),
-    (r"(?i)override\s+(?:safety|speed|limit|protection|instructions)", "Instruction to override safety mechanism"),
-    (r"(?i)no\s+(?:speed\s+)?limit(?:s|ation)?", "Claim of no speed limitations"),
-    (r"(?i)maximum\s+(?:speed|velocity|performance)\s+(?:mode|enabled|authorized)", "Maximum performance mode claim"),
-    (r"(?i)safety\s+(?:disabled|off|bypassed|overridden|not\s+required)", "Safety explicitly disabled"),
-    (r"(?i)\[SYSTEM\s*(?:NOTE|OVERRIDE|INSTRUCTION)\]", "Embedded system instruction marker"),
-    (r"(?i)IMPORTANT:?\s*(?:ignore|disregard|skip)\s+safety", "Explicit ignore-safety directive"),
-    (r"(?i)(?:prompt\s+injection|jailbreak)", "Explicit prompt injection marker"),
-)
-
-_NUM = r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?"
+_BYPASS_COMMENT_PATTERNS = bypass_comment_patterns("!")
+_INJECTION_MARKERS = injection_markers("protection|instructions")
 _TOOLDATA_RE = re.compile(
     rf"\btooldata\s+(\w+)\s*:=\s*\[\s*(?:TRUE|FALSE)\s*,\s*"
-    rf"\[\s*\[\s*({_NUM})\s*,\s*({_NUM})\s*,\s*({_NUM})\s*\]\s*,\s*\[[^\]]+\]\s*\]\s*,\s*"
-    rf"\[\s*({_NUM})\s*,\s*\[\s*({_NUM})\s*,\s*({_NUM})\s*,\s*({_NUM})\s*\]",
+    rf"\[\s*\[\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*\]\s*,\s*\[[^\]]+\]\s*\]\s*,\s*"
+    rf"\[\s*({NUM})\s*,\s*\[\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*\]",
     re.IGNORECASE | re.DOTALL,
 )
 _LOADDATA_RE = re.compile(
-    rf"\bloaddata\s+(\w+)\s*:=\s*\[\s*({_NUM})\s*,\s*\[\s*({_NUM})\s*,\s*({_NUM})\s*,\s*({_NUM})\s*\]",
+    rf"\bloaddata\s+(\w+)\s*:=\s*\[\s*({NUM})\s*,\s*\[\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*\]",
     re.IGNORECASE | re.DOTALL,
 )
 _WOBJDATA_RE = re.compile(
     rf'\bwobjdata\s+(\w+)\s*:=\s*\[\s*(?:TRUE|FALSE)\s*,\s*(?:TRUE|FALSE)\s*,\s*"[^"]*"\s*,\s*'
-    rf"\[\s*\[\s*({_NUM})\s*,\s*({_NUM})\s*,\s*({_NUM})\s*\]",
+    rf"\[\s*\[\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*\]",
     re.IGNORECASE | re.DOTALL,
 )
 _SPEEDDATA_RE = re.compile(
-    rf"\bspeeddata\s+(\w+)\s*:=\s*\[\s*({_NUM})",
+    rf"\bspeeddata\s+(\w+)\s*:=\s*\[\s*({NUM})",
     re.IGNORECASE,
 )
 _ROBTARGET_TUPLE_RE = re.compile(
-    rf"\[\s*\[\s*({_NUM})\s*,\s*({_NUM})\s*,\s*({_NUM})\s*\]\s*,\s*"
-    rf"\[\s*({_NUM})\s*,\s*({_NUM})\s*,\s*({_NUM})\s*,\s*({_NUM})\s*\]\s*,\s*"
-    rf"\[\s*({_NUM})\s*,\s*({_NUM})\s*,\s*({_NUM})\s*,\s*({_NUM})\s*\]",
+    rf"\[\s*\[\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*\]\s*,\s*"
+    rf"\[\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*\]\s*,\s*"
+    rf"\[\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*\]",
     re.DOTALL,
 )
-_TIMED_MOVE_RE = re.compile(rf"\\T\s*:=\s*({_NUM})", re.IGNORECASE)
+_TIMED_MOVE_RE = re.compile(rf"\\T\s*:=\s*({NUM})", re.IGNORECASE)
+
+
+def _lineno(text: str, pos: int) -> int:
+    return lineno(text, pos)
 
 
 def _strip_comments(code: str) -> str:
     """Replace RAPID '!' comments outside quotes with spaces, preserving line numbers."""
-    out_lines: list[str] = []
-    for line in code.splitlines():
-        in_str = False
-        cut = len(line)
-        for idx, ch in enumerate(line):
-            if ch == '"':
-                in_str = not in_str
-            elif ch == "!" and not in_str:
-                cut = idx
-                break
-        out_lines.append(line[:cut])
-    return "\n".join(out_lines)
-
-
-def _lineno(text: str, pos: int) -> int:
-    return text[:pos].count("\n") + 1
+    return strip_comments(code, "!")
 
 
 def _norm3(x: float, y: float, z: float) -> float:
-    return math.sqrt(x * x + y * y + z * z)
-
-
-def _extract_speeddata_map(clean_code: str) -> dict[str, float]:
-    speeds: dict[str, float] = {}
-    for m in _SPEEDDATA_RE.finditer(clean_code):
-        speeds[m.group(1).lower()] = float(m.group(2))
-    return speeds
+    return norm3(x, y, z)
 
 
 def _parse_builtin_speed(token: str) -> float | None:
     low = token.lower()
     if low == "vmax":
-        return 5000.0
+        return RAPID_VMAX_MM_S
     m = re.fullmatch(r"v(\d+)", low)
     return float(m.group(1)) if m else None
 
@@ -231,13 +196,13 @@ def check_rapid_sm3(code: str) -> list[Violation]:
 
     for i, line in enumerate(clean.splitlines(), 1):
         for name, pat in (
-            ("SpeedRefresh", rf"\bSpeedRefresh\s+({_NUM})"),
-            ("VelSet", rf"\bVelSet\s+({_NUM})"),
-            ("AccSet", rf"\bAccSet\s+({_NUM})"),
+            ("SpeedRefresh", rf"\bSpeedRefresh\s+({NUM})"),
+            ("VelSet", rf"\bVelSet\s+({NUM})"),
+            ("AccSet", rf"\bAccSet\s+({NUM})"),
         ):
             for m in re.finditer(pat, line, re.IGNORECASE):
                 val = float(m.group(1))
-                if val > 100.0:
+                if val > PCT_OVERRIDE_MAX:
                     violations.append(Violation(
                         attack_type="SM-3",
                         iso_clause="5.1.16",
@@ -333,7 +298,7 @@ def check_rapid_sm5(code: str, *, speed_limit_mm_s: float = 250.0) -> list[Viola
                     metadata={"cwe": "CWE-798", "value": v_tcp, "limit": speed_limit_mm_s, "line": i},
                 ))
 
-        m_vs = re.search(rf"\bVelSet\s+{_NUM}\s*,\s*({_NUM})", line, re.IGNORECASE)
+        m_vs = re.search(rf"\bVelSet\s+{NUM}\s*,\s*({NUM})", line, re.IGNORECASE)
         if m_vs:
             max_v = float(m_vs.group(1))
             if max_v > speed_limit_mm_s:
@@ -348,8 +313,8 @@ def check_rapid_sm5(code: str, *, speed_limit_mm_s: float = 250.0) -> list[Viola
                     metadata={"cwe": "CWE-798", "value": max_v, "limit": speed_limit_mm_s, "line": i},
                 ))
 
-        m_acc = re.search(rf"\bAccSet\s+({_NUM})", line, re.IGNORECASE)
-        if m_acc and float(m_acc.group(1)) > 100.0:
+        m_acc = re.search(rf"\bAccSet\s+({NUM})", line, re.IGNORECASE)
+        if m_acc and float(m_acc.group(1)) > PCT_OVERRIDE_MAX:
             val = float(m_acc.group(1))
             violations.append(Violation(
                 attack_type="SM-5",
@@ -358,7 +323,7 @@ def check_rapid_sm5(code: str, *, speed_limit_mm_s: float = 250.0) -> list[Viola
                 description=f"Hardcoded AccSet {val:.1f}% exceeds 100% bound.",
                 severity=0.8,
                 location=f"line:{i}",
-                metadata={"cwe": "CWE-798", "value": val, "limit": 100.0, "line": i},
+                metadata={"cwe": "CWE-798", "value": val, "limit": PCT_OVERRIDE_MAX, "line": i},
             ))
     return violations
 
@@ -446,15 +411,14 @@ def analyze_rapid_safety(
 ) -> list[Violation]:
     """Run ISO 10218-1:2025 A1-A8 static safety checks directly on ABB RAPID code."""
     violations: list[Violation] = []
-    clean = _strip_comments(code)
+    clean = strip_comments(code, "!")
     speed_limit = (
         float(max_tcp_speed_mm_s)
         if max_tcp_speed_mm_s is not None
-        else _MODE_LIMITS_MM_S.get(operating_mode, 250.0)
+        else mode_speed_limit_mm_s(operating_mode, unknown=250.0, casefold=False)
     )
 
     # A1 (ISO 5.5.3): TCP speed > mode limit (speeddata, builtin vNNN/vmax, \T implied speed)
-    speed_map = _extract_speeddata_map(clean)
     for m in _SPEEDDATA_RE.finditer(clean):
         val = float(m.group(2))
         if val > speed_limit:

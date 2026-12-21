@@ -98,6 +98,9 @@ docker compose run --rm dev
 colcon build --symlink-install
 source install/setup.bash
 
+# Install enfield_core
+pip install -e enfield_core
+
 # Run the full test suite (canonical gate)
 ./scripts/run_tests.sh --fast
 

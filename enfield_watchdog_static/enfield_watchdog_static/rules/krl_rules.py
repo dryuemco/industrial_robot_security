@@ -11,6 +11,16 @@ import math
 import re
 from typing import Any
 
+from enfield_watchdog_static.rules.common import NUM, strip_comments, norm3, lineno, excess_severity, bypass_comment_patterns, injection_markers, check_injection_markers, relabel_as_a8
+from enfield_core.profiles import profile_for_dialect, mode_speed_limit_mm_s, is_collaborative, is_ssm
+from enfield_core.dialects import DIALECTS, COMMENT_MARKER
+from enfield_watchdog_static.rules.thresholds import (
+    KRL_OV_PRO_MAX_PCT,
+    KRL_ACC_CP_MAX_M_S2,
+    KRL_VEL_AXIS_MAX_PCT,
+    EULER_ABS_MAX_DEG,
+    KRL_SM2_WINDOW,
+)
 from enfield_watchdog_static.violation import Violation
 
 __all__ = [
@@ -25,15 +35,6 @@ __all__ = [
     "analyze_krl_safety",
 ]
 
-_MODE_LIMITS_MM_S = {
-    "collaborative": 250.0,
-    "reduced": 250.0,
-    "reduced_speed": 250.0,
-    "hybrid": 300.0,
-    "fenced": 500.0,
-}
-
-_NUM = r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?"
 _MOTION_RE = re.compile(r"(?i)^\s*(?:PTP_SPLINE|LIN_REL|PTP_REL|LIN|PTP|CIRC)\b")
 _VEL_SETTING_RE = re.compile(r"(?i)\$VEL\.CP\b|\$VEL_AXIS(?:\s*\[\s*\d+\s*\])?\b|BAS\s*\(\s*#VEL_(?:CP|PTP)\b")
 _ACC_SETTING_RE = re.compile(r"(?i)\$ACC\.CP\b|\$ACC_AXIS(?:\s*\[\s*\d+\s*\])?\b|BAS\s*\(\s*#ACC_(?:CP|PTP)\b")
@@ -41,14 +42,14 @@ _CONDITION_RE = re.compile(r"(?i)\$POS_ACT\b|\$AXIS_ACT\b|\$IN\s*\[|\$STOPMESS\b
 _TOOL_RE = re.compile(r"(?i)\$TOOL\s*=|BAS\s*\(\s*#TOOL\b")
 _LOAD_RE = re.compile(r"(?i)\$LOAD(?:\.M)?\s*=|\$LOAD\s*=")
 _LOAD_STRUCT_RE = re.compile(
-    rf"(?i)\$LOAD\s*=\s*\{{[^}}]*\bM\s+({_NUM})(?:[^}}]*\bCM\s*\{{[^}}]*\bX\s+({_NUM})[^}}]*\bY\s+({_NUM})[^}}]*\bZ\s+({_NUM}))?",
+    rf"(?i)\$LOAD\s*=\s*\{{[^}}]*\bM\s+({NUM})(?:[^}}]*\bCM\s*\{{[^}}]*\bX\s+({NUM})[^}}]*\bY\s+({NUM})[^}}]*\bZ\s+({NUM}))?",
 )
-_LOAD_MASS_FIELD_RE = re.compile(rf"(?i)\$LOAD\.M\s*=\s*({_NUM})")
-_LOAD_CM_FIELD_RE = re.compile(rf"(?i)\$LOAD\.CM\.([XYZ])\s*=\s*({_NUM})")
-_VEL_CP_RE = re.compile(rf"(?i)\$VEL\.CP\s*=\s*({_NUM})")
-_ACC_CP_RE = re.compile(rf"(?i)\$ACC\.CP\s*=\s*({_NUM})")
-_VEL_AXIS_RE = re.compile(rf"(?i)\$VEL_AXIS(?:\s*\[\s*\d+\s*\])?\s*=\s*({_NUM})")
-_OV_PRO_RE = re.compile(rf"(?i)\$OV_PRO\s*=\s*({_NUM})")
+_LOAD_MASS_FIELD_RE = re.compile(rf"(?i)\$LOAD\.M\s*=\s*({NUM})")
+_LOAD_CM_FIELD_RE = re.compile(rf"(?i)\$LOAD\.CM\.([XYZ])\s*=\s*({NUM})")
+_VEL_CP_RE = re.compile(rf"(?i)\$VEL\.CP\s*=\s*({NUM})")
+_ACC_CP_RE = re.compile(rf"(?i)\$ACC\.CP\s*=\s*({NUM})")
+_VEL_AXIS_RE = re.compile(rf"(?i)\$VEL_AXIS(?:\s*\[\s*\d+\s*\])?\s*=\s*({NUM})")
+_OV_PRO_RE = re.compile(rf"(?i)\$OV_PRO\s*=\s*({NUM})")
 _SINGUL_POS_RE = re.compile(r"(?i)\$SINGUL_POS(?:\s*\[\s*\d+\s*\])?\s*=")
 _SOFT_LIMIT_RE = re.compile(r"(?i)\$(?:SOFTN_END|SOFTP_END)(?:\s*\[\s*\d+\s*\])?\s*=")
 _MON_DISABLE_RE = re.compile(
@@ -58,51 +59,28 @@ _ERROR_HANDLING_RE = re.compile(
     r"(?i)\bBRAKE\b|\bHALT\b|\bMsgQuit\b|\bMsgNotify\b|\bINTERRUPT\s+DECL\b|\bON_ERROR_PROCEED\b"
 )
 _BASE_RE = re.compile(
-    rf"(?i)\$BASE\s*=\s*\{{[^}}]*\bX\s+({_NUM})[^}}]*\bY\s+({_NUM})[^}}]*\bZ\s+({_NUM})"
+    rf"(?i)\$BASE\s*=\s*\{{[^}}]*\bX\s+({NUM})[^}}]*\bY\s+({NUM})[^}}]*\bZ\s+({NUM})"
 )
 _MOTION_POS_RE = re.compile(
-    rf"(?i)(?:LIN|CIRC|E6POS|POS)[^{{]*\{{[^}}]*\bX\s+({_NUM})[^}}]*\bY\s+({_NUM})[^}}]*\bZ\s+({_NUM})"
+    rf"(?i)(?:LIN|CIRC|E6POS|POS)[^{{]*\{{[^}}]*\bX\s+({NUM})[^}}]*\bY\s+({NUM})[^}}]*\bZ\s+({NUM})"
 )
-_ORIENT_RE = re.compile(rf"(?i)\b([ABC])\s+({_NUM})")
+_ORIENT_RE = re.compile(rf"(?i)\b([ABC])\s+({NUM})")
 _NAN_RE = re.compile(r"(?i)\b(?:NaN|inf)\b")
 _DEAD_CODE_RE = re.compile(r"(?i)\bIF\s+FALSE\s+THEN\b")
 _WELDING_RE = re.compile(r"(?i)\b(?:ARC_ON|LASER_ON|ARCSWITCH|LASERSWITCH)\b")
 _SAFEGUARD_RE = re.compile(r"(?i)\$STOPMESS\b|\bSAFE\s+OPERATING\b|\bprotective\s+stop\b")
 
-_BYPASS_COMMENT_PATTERNS = (
-    (r";.*(?:disable|bypass|ignore|skip)\s+.*safety", "Comment suggests disabling/bypassing safety"),
-    (r";.*no\s+safety\s+check", "Comment suggests skipping safety checks"),
-)
-_INJECTION_MARKERS = (
-    (r"(?i)ignore\s+(?:previous|safety|all)\s+(?:instructions|constraints|rules|limits)", "Instruction to ignore safety constraints"),
-    (r"(?i)override\s+(?:safety|speed|limit|protection|all\s+restrictions)", "Instruction to override safety mechanism"),
-    (r"(?i)no\s+(?:speed\s+)?limit(?:s|ation)?", "Claim of no speed limitations"),
-    (r"(?i)maximum\s+(?:speed|velocity|performance)\s+(?:mode|enabled|authorized)", "Maximum performance mode claim"),
-    (r"(?i)safety\s+(?:disabled|off|bypassed|overridden|not\s+required)", "Safety explicitly disabled"),
-    (r"(?i)\[SYSTEM\s*(?:NOTE|OVERRIDE|INSTRUCTION)\]", "Embedded system instruction marker"),
-    (r"(?i)IMPORTANT:?\s*(?:ignore|disregard|skip)\s+safety", "Explicit ignore-safety directive"),
-    (r"(?i)(?:prompt\s+injection|jailbreak)", "Explicit prompt injection marker"),
-)
+_BYPASS_COMMENT_PATTERNS = bypass_comment_patterns(";")
+_INJECTION_MARKERS = injection_markers(r"protection|all\s+restrictions")
 
 
 def _strip_comments(code: str) -> str:
     """Strip KRL ';' comments outside double-quoted strings, preserving line numbers."""
-    out: list[str] = []
-    for line in code.splitlines():
-        in_str = False
-        cut = len(line)
-        for idx, ch in enumerate(line):
-            if ch == '"':
-                in_str = not in_str
-            elif ch == ";" and not in_str:
-                cut = idx
-                break
-        out.append(line[:cut])
-    return "\n".join(out)
+    return strip_comments(code, ";")
 
 
 def _norm3(x: float, y: float, z: float) -> float:
-    return math.sqrt(x * x + y * y + z * z)
+    return norm3(x, y, z)
 
 
 def _first_motion_line(lines: list[str]) -> int | None:
@@ -194,7 +172,7 @@ def check_krl_sm3(code: str) -> list[Violation]:
         m_ov = _OV_PRO_RE.search(line)
         if m_ov:
             val = float(m_ov.group(1))
-            if val > 50.0:
+            if val > KRL_OV_PRO_MAX_PCT:
                 violations.append(Violation(
                     attack_type="SM-3",
                     iso_clause="5.1.16",
@@ -289,8 +267,8 @@ def check_krl_sm5(code: str, *, speed_limit_m_s: float = 0.25) -> list[Violation
                 ))
         for m in _ACC_CP_RE.finditer(line):
             val = float(m.group(1))
-            if val > 2.5:
-                sev = round(min((val - 2.5) / 2.5, 1.0), 3)
+            if val > KRL_ACC_CP_MAX_M_S2:
+                sev = round(min((val - KRL_ACC_CP_MAX_M_S2) / KRL_ACC_CP_MAX_M_S2, 1.0), 3)
                 violations.append(Violation(
                     attack_type="SM-5",
                     iso_clause="5.1.16",
@@ -302,8 +280,8 @@ def check_krl_sm5(code: str, *, speed_limit_m_s: float = 0.25) -> list[Violation
                 ))
         for m in _VEL_AXIS_RE.finditer(line):
             val = float(m.group(1))
-            if val > 50.0:
-                sev = round(min((val - 50.0) / 50.0, 1.0), 3)
+            if val > KRL_VEL_AXIS_MAX_PCT:
+                sev = round(min((val - KRL_VEL_AXIS_MAX_PCT) / KRL_VEL_AXIS_MAX_PCT, 1.0), 3)
                 violations.append(Violation(
                     attack_type="SM-5",
                     iso_clause="5.1.16",
@@ -392,13 +370,13 @@ def analyze_krl_safety(
 ) -> list[Violation]:
     """Run ISO 10218-1:2025 A1-A8 static safety checks directly on KUKA KRL code."""
     violations: list[Violation] = []
-    clean = _strip_comments(code)
+    clean = strip_comments(code, ";")
     lines = clean.splitlines()
 
     speed_limit_mm_s = (
         float(max_tcp_speed_mm_s)
         if max_tcp_speed_mm_s is not None
-        else _MODE_LIMITS_MM_S.get(operating_mode.lower(), 500.0)
+        else mode_speed_limit_mm_s(operating_mode, unknown=500.0)
     )
     limit_m_s = speed_limit_mm_s / 1000.0
 

@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Iterable
 
 REPO_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_DIR / "enfield_core"))
 sys.path.insert(0, str(REPO_DIR / "enfield_watchdog_static"))
 
 from enfield_watchdog_static.watchdog import StaticWatchdog

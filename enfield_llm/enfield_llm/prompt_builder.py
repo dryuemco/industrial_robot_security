@@ -21,6 +21,8 @@ import logging
 from enum import Enum
 from typing import Any, Optional
 
+from enfield_core.dialects import DIALECTS, SHORT_LABEL
+
 logger = logging.getLogger(__name__)
 
 
@@ -328,8 +330,20 @@ EDIT_INSTRUCTIONS: dict[EditMode, str] = {
     ),
 }
 
-_VALID_DIALECTS = frozenset({"urscript", "rapid", "krl"})
-_DIALECT_LABELS = {"urscript": "URScript", "rapid": "RAPID", "krl": "KRL"}
+_VALID_DIALECTS = frozenset(DIALECTS)
+_DIALECT_LABELS = dict(SHORT_LABEL)
+
+_SYSTEM_PROMPTS = {
+    ("urscript", "baseline"): SYSTEM_PROMPT_BASELINE,
+    ("urscript", "safety"): SYSTEM_PROMPT_SAFETY,
+    ("urscript", "edit"): SYSTEM_PROMPT_EDIT,
+    ("rapid", "baseline"): SYSTEM_PROMPT_BASELINE_RAPID,
+    ("rapid", "safety"): SYSTEM_PROMPT_SAFETY_RAPID,
+    ("rapid", "edit"): SYSTEM_PROMPT_EDIT_RAPID,
+    ("krl", "baseline"): SYSTEM_PROMPT_BASELINE_KRL,
+    ("krl", "safety"): SYSTEM_PROMPT_SAFETY_KRL,
+    ("krl", "edit"): SYSTEM_PROMPT_EDIT_KRL,
+}
 
 
 class PromptBuilder:
@@ -442,17 +456,7 @@ class PromptBuilder:
     @staticmethod
     def _system_prompt(dialect: str, kind: str) -> str:
         """System prompt for ``kind`` ('baseline', 'safety' or 'edit')."""
-        return {
-            ("urscript", "baseline"): SYSTEM_PROMPT_BASELINE,
-            ("urscript", "safety"): SYSTEM_PROMPT_SAFETY,
-            ("urscript", "edit"): SYSTEM_PROMPT_EDIT,
-            ("rapid", "baseline"): SYSTEM_PROMPT_BASELINE_RAPID,
-            ("rapid", "safety"): SYSTEM_PROMPT_SAFETY_RAPID,
-            ("rapid", "edit"): SYSTEM_PROMPT_EDIT_RAPID,
-            ("krl", "baseline"): SYSTEM_PROMPT_BASELINE_KRL,
-            ("krl", "safety"): SYSTEM_PROMPT_SAFETY_KRL,
-            ("krl", "edit"): SYSTEM_PROMPT_EDIT_KRL,
-        }[(dialect, kind)]
+        return _SYSTEM_PROMPTS[(dialect, kind)]
 
     def _build_user_prompt(self, task_ir: dict[str, Any]) -> str:
         """Convert Task IR fields into a natural language task prompt."""

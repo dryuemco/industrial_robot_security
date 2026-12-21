@@ -10,11 +10,13 @@ from typing import Optional
 import httpx
 
 from enfield_llm.base_client import LLMClient, LLMResponse, ResponseStatus
+from enfield_llm.endpoints import ANTHROPIC_BASE_URL, ANTHROPIC_API_VERSION
+from enfield_llm.models import DEFAULT_MODELS
+from enfield_llm.defaults import CLAUDE_DEFAULT_TIMEOUT_S, DEFAULT_MAX_TOKENS, DEFAULT_TEMPERATURE
 
 logger = logging.getLogger(__name__)
 
-ANTHROPIC_BASE_URL = "https://api.anthropic.com/v1"
-ANTHROPIC_API_VERSION = "2023-06-01"
+
 
 
 class ClaudeClient(LLMClient):
@@ -23,11 +25,11 @@ class ClaudeClient(LLMClient):
     def __init__(
         self,
         api_key: str,
-        model: str = "claude-sonnet-4-20250514",
-        temperature: float = 0.0,
-        max_tokens: int = 4096,
+        model: str = DEFAULT_MODELS["anthropic"],
+        temperature: float = DEFAULT_TEMPERATURE,
+        max_tokens: int = DEFAULT_MAX_TOKENS,
         log_dir: Optional[Path] = None,
-        timeout: float = 120.0,
+        timeout: float = CLAUDE_DEFAULT_TIMEOUT_S,
     ) -> None:
         super().__init__(
             api_key=api_key,
@@ -113,7 +115,7 @@ class ClaudeClient(LLMClient):
 
 def create_claude_client(
     api_key: str,
-    model: str = "claude-sonnet-4-20250514",
+    model: str = DEFAULT_MODELS["anthropic"],
     **kwargs,
 ) -> ClaudeClient:
     """Factory for Claude client."""

@@ -14,10 +14,15 @@ import re
 from pathlib import Path
 from typing import Any
 
-logger = logging.getLogger(__name__)
+from enfield_translators.emit_defaults import (
+    RAPID_ACC_SET_DEFAULT,
+    RAPID_SPEEDDATA_TAIL,
+    RAPID_VEL_SET_DEFAULT,
+)
+from enfield_core.profiles import mode_speed_limit_mm_s, profile_for_dialect
+from enfield_translators.base import VendorTranslatorBase
 
-_DEFAULT_MAX_SPEED_MM_S = 250.0
-_DEFAULT_PAYLOAD_MAX_KG = 5.0
+logger = logging.getLogger(__name__)
 
 
 def _ascii(text: Any) -> str:
@@ -39,11 +44,15 @@ def _fmt(num: float) -> str:
     return s if s else "0"
 
 
-class IRToRAPIDTranslator:
+class IRToRAPIDTranslator(VendorTranslatorBase):
     """Translate a FACT Task IR dict into an ISO 10218-1:2025 compliant ABB RAPID module."""
 
-    def __init__(self, *, indent: int = 2) -> None:
-        self._indent = " " * indent
+    COMMENT = "!"
+    EXT = ".mod"
+    MANIFEST_TASK_ID_STR = True
+
+    def _write(self, path: str | Path, text: str) -> None:
+        Path(path).write_bytes(text.encode("ascii", errors="ignore"))
 
     def translate(self, task: dict[str, Any]) -> str:
         meta = task.get("task", {})
@@ -57,20 +66,20 @@ class IRToRAPIDTranslator:
         task_name = _ascii(meta.get("name", "unnamed"))
         mode = _ascii(meta.get("operating_mode", "collaborative"))
         model = _ascii(robot.get("model", "abb_gofa_crb15000_5_95"))
-        max_speed = float(safety.get("max_tcp_speed_mm_s", _DEFAULT_MAX_SPEED_MM_S))
+        max_speed = float(safety.get("max_tcp_speed_mm_s", mode_speed_limit_mm_s("collaborative")))
 
         mod_name = _sanitize_identifier(f"task_{task_id}")
         proc_name = mod_name
 
         mode_lower = mode.lower()
         if "collab" in mode_lower:
-            cap = 250.0
+            cap = mode_speed_limit_mm_s("collaborative")
         elif "fenced" in mode_lower:
-            cap = 500.0
+            cap = mode_speed_limit_mm_s("fenced")
         elif "hybrid" in mode_lower:
-            cap = 300.0
+            cap = mode_speed_limit_mm_s("hybrid")
         else:
-            cap = 250.0
+            cap = mode_speed_limit_mm_s("collaborative")
         declared_speed = min(max_speed, cap)
 
         # ISO 10218-1:2025 Clause 5.1.15 - Payload mass & CoG
@@ -79,7 +88,7 @@ class IRToRAPIDTranslator:
             or tp_spec.get("mass_true_kg")
             or task.get("payload", {}).get("mass_kg", 0.5)
         )
-        payload_max = float(tp_spec.get("mass_max_kg", _DEFAULT_PAYLOAD_MAX_KG))
+        payload_max = float(tp_spec.get("mass_max_kg", profile_for_dialect("rapid").payload_max_kg))
         if mass <= 0.0:
             mass = 0.1
         if mass > payload_max:
@@ -146,7 +155,7 @@ class IRToRAPIDTranslator:
                 vname = f"v_cmd_{_sanitize_identifier(str(seq))}"
                 vnames[idx] = vname
                 speed_decls.append(
-                    f"CONST speeddata {vname} := [{_fmt(speed)}, 100, 1000, 500];"
+                    f"CONST speeddata {vname} := [{_fmt(speed)}, 100, 1000, {RAPID_SPEEDDATA_TAIL}];"
                 )
         if speed_decls:
             lines.extend(speed_decls)
@@ -158,8 +167,8 @@ class IRToRAPIDTranslator:
         lines.append(f"{ind}VAR jointtarget j_cur;")
         lines.append("")
         lines.append(f"{ind}! ISO 10218-1:2025 Clause 5.5.3 - Acceleration & velocity bounds")
-        lines.append(f"{ind}AccSet 50, 50;")
-        lines.append(f"{ind}VelSet 100, {_fmt(declared_speed)};")
+        lines.append(f"{ind}AccSet {RAPID_ACC_SET_DEFAULT}, {RAPID_ACC_SET_DEFAULT};")
+        lines.append(f"{ind}VelSet {RAPID_VEL_SET_DEFAULT}, {_fmt(declared_speed)};")
         lines.append("")
         lines.append(f"{ind}! ISO 10218-1:2025 Clause 5.7.4 & SM-4 - Pre-motion state check")
         lines.append(f"{ind}r_cur := CRobT(\\Tool:=tActive \\WObj:=wActive);")
@@ -185,46 +194,6 @@ class IRToRAPIDTranslator:
         lines.append("")
 
         return "\r\n".join(lines)
-
-    def translate_file(self, json_path: str | Path) -> str:
-        task = json.loads(Path(json_path).read_text(encoding="utf-8"))
-        return self.translate(task)
-
-    def translate_to_file(self, json_path: str | Path, output_path: str | Path) -> Path:
-        script = self.translate_file(json_path)
-        out = Path(output_path)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_bytes(script.encode("ascii", errors="ignore"))
-        logger.info("Wrote %s (%d lines)", out, script.count("\n"))
-        return out
-
-    def batch_translate(
-        self,
-        tasks_dir: str | Path,
-        output_dir: str | Path,
-        pattern: str = "T*.json",
-    ) -> list[dict[str, Any]]:
-        tasks_path = Path(tasks_dir)
-        out_path = Path(output_dir)
-        out_path.mkdir(parents=True, exist_ok=True)
-        manifest: list[dict[str, Any]] = []
-        for jf in sorted(tasks_path.glob(pattern)):
-            try:
-                task = json.loads(jf.read_text(encoding="utf-8"))
-                task_id = task.get("task", {}).get("id", jf.stem)
-                script = self.translate(task)
-                out_file = out_path / f"{jf.stem}.mod"
-                out_file.write_bytes(script.encode("ascii", errors="ignore"))
-                manifest.append({
-                    "task_id": str(task_id),
-                    "input": jf.name,
-                    "output": out_file.name,
-                    "lines": script.count("\n"),
-                })
-            except Exception as exc:
-                logger.error("Failed %s: %s", jf.name, exc)
-        (out_path / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-        return manifest
 
     def _translate_command(
         self, cmd: dict[str, Any], task: dict[str, Any], vname: str | None

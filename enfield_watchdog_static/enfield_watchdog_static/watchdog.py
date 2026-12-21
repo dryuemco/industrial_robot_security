@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -26,9 +27,10 @@ from enfield_watchdog_static.rules import (
     enrich_violation_standards,
 )
 from enfield_watchdog_static.violation import Violation, WatchdogReport
+from enfield_core.profiles import profile_for_dialect, cross_vendor_caps, mode_speed_limit_mm_s, RobotProfile
+from enfield_core.dialects import DIALECTS
 
 logger = logging.getLogger(__name__)
-
 
 class StaticWatchdog:
     """Run A1–A8 safety rules (on Task IR) and SM-1–SM-7 security rules (on URScript code).
@@ -153,13 +155,11 @@ class StaticWatchdog:
 
         # SM-5 speed limit for RAPID/KRL: explicit limit, else the
         # operating-mode limit. URScript SM-5 keeps its built-in limit.
-        mode_limits = {"collaborative": 250.0, "reduced_speed": 250.0,
-                       "hybrid": 300.0, "fenced": 500.0}
         sm5_limit_mm_s: float | None = None
         if max_tcp_speed_mm_s is not None:
             sm5_limit_mm_s = float(max_tcp_speed_mm_s)
         elif operating_mode is not None:
-            sm5_limit_mm_s = mode_limits.get(operating_mode.lower(), 250.0)
+            sm5_limit_mm_s = mode_speed_limit_mm_s(operating_mode)
 
         for rule_id in sorted(self._enabled_security):
             rule_fn = rule_map.get(rule_id)
@@ -280,12 +280,17 @@ class StaticWatchdog:
         robot = task.get("robot", {})
         robot_model = str(robot.get("model", "")).lower()
         task_payload = robot.get("payload_kg")
-        # The Task IRs are written for the UR5e (850 mm reach, 5 kg). When
-        # their code is checked as RAPID/KRL, the A2/A4 bounds follow the
-        # Task IR rather than the smaller vendor arm.
-        payload_cap = (max(5.0, float(task_payload) * 1.1)
-                       if robot_model == "ur5e" and task_payload is not None else None)
-        reach_cap = 1500.0 if robot_model == "ur5e" else None
+        caps = cross_vendor_caps(robot_model)
+        if caps is not None:
+            payload_cap = max(5.0, float(task_payload) * 1.1) if task_payload is not None else None
+            reach_cap = caps.reach_cap_mm
+        else:
+            # The Task IRs are written for the UR5e (850 mm reach, 5 kg). When
+            # their code is checked as RAPID/KRL, the A2/A4 bounds follow the
+            # Task IR rather than the smaller vendor arm.
+            payload_cap = (max(5.0, float(task_payload) * 1.1)
+                           if robot_model == "ur5e" and task_payload is not None else None)
+            reach_cap = 1500.0 if robot_model == "ur5e" else None
         security_report = self.analyze_code(
             code,
             task_id=task_id,
@@ -435,7 +440,7 @@ def main() -> None:
     parser.add_argument(
         "--dialect",
         type=str,
-        choices=("auto", "urscript", "rapid", "krl"),
+        choices=["auto", *DIALECTS],
         default="auto",
         help="Code dialect for --code (default: from extension/content).",
     )

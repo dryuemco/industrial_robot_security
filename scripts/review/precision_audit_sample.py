@@ -35,6 +35,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "enfield_core"))
 sys.path.insert(0, str(REPO / "enfield_watchdog_static"))
 sys.path.insert(0, str(REPO / "enfield_tasks"))
 sys.path.insert(0, str(REPO / "enfield_llm"))

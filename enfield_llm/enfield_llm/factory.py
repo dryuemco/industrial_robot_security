@@ -29,14 +29,35 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from enfield_llm.base_client import LLMClient
+from enfield_llm.models import DEFAULT_MODELS, EXPERIMENT_MODELS, MOCK_MODEL
+from enfield_llm.defaults import DEFAULT_MAX_TOKENS, DEFAULT_TEMPERATURE, DEFAULT_TIMEOUT_S
 from enfield_llm.endpoints import (
+    OLLAMA_DEFAULT_HOST,
+    ENV_OLLAMA_HOST,
+    ENV_IDUN_BASE_URL,
+    ENV_NVIDIA_BASE_URL,
+    ENV_NEMOTRON_API_KEY,
     IDUN_BASE_URL,
     NEMOTRON_BASE_URL,
     OLLAMA_BASE_URL,
     OPENAI_BASE_URL,
     XAI_BASE_URL,
 )
+
+from enfield_core.dialects import DIALECTS
+
+# Environment variable name constants (single source of truth)
+ENV_KEYS = {
+    "ollama": ENV_OLLAMA_HOST,
+    "anthropic": "ANTHROPIC_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "xai": "XAI_API_KEY",
+    "idun": "IDUN_API_KEY",
+    "nemotron": "NVIDIA_API_KEY",
+}
+
+from enfield_llm.base_client import LLMClient
+
 from enfield_llm.mock_client import MockLLMClient
 
 __all__ = [
@@ -48,39 +69,10 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-# Default model identifiers — pin for reproducibility
-DEFAULT_MODELS = {
-    "ollama_qwen_coder": "qwen2.5-coder:32b",
-    "ollama_deepseek": "deepseek-coder-v2:16b",
-    "ollama_codellama": "codellama:34b",
-    "anthropic": "claude-sonnet-4-20250514",
-    "openai": "gpt-4o-2024-08-06",
-    "xai": "grok-4.1-fast",
-    "idun": "zai-org/GLM-4.7-FP8",
-    "nemotron": "nvidia/llama-3.3-nemotron-super-49b-v1.5",
-}
-
-# Environment variable names
-ENV_KEYS = {
-    "ollama": "OLLAMA_HOST",        # e.g. "http://192.168.1.100:11434"
-    "anthropic": "ANTHROPIC_API_KEY",
-    "openai": "OPENAI_API_KEY",
-    "xai": "XAI_API_KEY",
-    "idun": "IDUN_API_KEY",
-    "nemotron": "NVIDIA_API_KEY",
-}
-
-# Primary experiment models (local, zero cost)
-EXPERIMENT_MODELS = {
-    "qwen_coder": "qwen2.5-coder:32b",
-    "deepseek": "deepseek-coder-v2:16b",
-    "codellama": "codellama:34b",
-}
-
 
 def _get_ollama_base_url() -> str:
     """Get Ollama base URL from environment or use default."""
-    host = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
+    host = os.environ.get(ENV_OLLAMA_HOST, OLLAMA_DEFAULT_HOST)
     # Normalize: ensure /v1 suffix for OpenAI-compatible endpoint
     host = host.rstrip("/")
     if not host.endswith("/v1"):
@@ -93,9 +85,9 @@ def create_client(
     api_key: Optional[str] = None,
     model: Optional[str] = None,
     log_dir: Optional[Path] = None,
-    temperature: float = 0.0,
-    max_tokens: int = 4096,
-    timeout: float = 300.0,
+    temperature: float = DEFAULT_TEMPERATURE,
+    max_tokens: int = DEFAULT_MAX_TOKENS,
+    timeout: float = DEFAULT_TIMEOUT_S,
     seed: Optional[int] = None,
     dialect: str = "urscript",
 ) -> LLMClient:
@@ -127,7 +119,7 @@ def create_client(
     Raises:
         ValueError: If provider is unknown or API key not found.
     """
-    if dialect not in ("urscript", "rapid", "krl"):
+    if dialect not in DIALECTS:
         raise ValueError(f"unknown dialect: {dialect!r}")
     client = _create_provider_client(
         provider.lower(), api_key, model, log_dir, temperature,
@@ -176,7 +168,7 @@ def _create_provider_client(
         if seed is not None:
             mock_kwargs["seed"] = seed
         return MockLLMClient(
-            model=model or "mock-model-v1",
+            model=model or MOCK_MODEL,
             dialect=dialect,
             **mock_kwargs,
         )
@@ -226,7 +218,7 @@ def _create_provider_client(
                 raise ValueError("IDUN_API_KEY not set")
         from enfield_llm.openai_client import OpenAICompatibleClient
 
-        base_url = os.environ.get("IDUN_BASE_URL", IDUN_BASE_URL).rstrip("/")
+        base_url = os.environ.get(ENV_IDUN_BASE_URL, IDUN_BASE_URL).rstrip("/")
         model = model or DEFAULT_MODELS["idun"]
         return OpenAICompatibleClient(
             api_key=api_key, model=model,
@@ -237,12 +229,12 @@ def _create_provider_client(
     # --- NVIDIA NIM Nemotron (OpenAI-compatible) ---
     if provider == "nemotron":
         if api_key is None:
-            api_key = os.environ.get(ENV_KEYS["nemotron"]) or os.environ.get("NEMOTRON_API_KEY")
+            api_key = os.environ.get(ENV_KEYS["nemotron"]) or os.environ.get(ENV_NEMOTRON_API_KEY)
             if not api_key:
                 raise ValueError("NVIDIA_API_KEY not set")
         from enfield_llm.openai_client import OpenAICompatibleClient
 
-        base_url = os.environ.get("NVIDIA_BASE_URL", NEMOTRON_BASE_URL).rstrip("/")
+        base_url = os.environ.get(ENV_NVIDIA_BASE_URL, NEMOTRON_BASE_URL).rstrip("/")
         model = model or DEFAULT_MODELS["nemotron"]
         return OpenAICompatibleClient(
             api_key=api_key, model=model,
@@ -258,7 +250,7 @@ def _create_provider_client(
 
 def create_all_clients(
     log_dir: Optional[Path] = None,
-    temperature: float = 0.0,
+    temperature: float = DEFAULT_TEMPERATURE,
 ) -> dict[str, LLMClient]:
     """Create clients for all 3 local experiment models via Ollama.
 

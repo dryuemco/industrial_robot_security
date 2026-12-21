@@ -8,6 +8,7 @@
   <license>MIT</license>
 
   <depend>enfield_tasks</depend>
+  <depend>enfield_core</depend>
 
   <test_depend>python3-pytest</test_depend>
 

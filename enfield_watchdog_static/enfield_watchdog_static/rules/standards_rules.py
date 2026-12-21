@@ -21,6 +21,16 @@ import re
 from typing import Callable
 
 from enfield_watchdog_static.dialect import detect_dialect
+from enfield_core.profiles import is_collaborative, is_ssm
+from enfield_core.dialects import COMMENT_MARKER, DIALECTS
+from enfield_watchdog_static.rules.common import split_line_comment, strip_comments, excess_severity, bypass_comment_patterns, injection_markers, check_injection_markers, relabel_as_a8
+from enfield_watchdog_static.rules.thresholds import (
+    MS6_KRL_ADVANCE_MAX,
+    MS6_APO_CDIS_MAX_MM,
+    MS6_UR_BLEND_MAX_M,
+    MS6_UR_STOP_DECEL_MIN,
+    MS7_MUTE_WAIT_MAX_S,
+)
 from enfield_watchdog_static.violation import Violation
 
 
@@ -286,23 +296,9 @@ def enrich_violation_standards(violations: list[Violation]) -> list[Violation]:
 # Comment Stripping Helpers
 # ---------------------------------------------------------------------------
 
-_COMMENT_CHAR = {
-    "urscript": "#",
-    "rapid": "!",
-    "krl": ";",
-}
-
-
 def _strip_line_comment(line: str, dialect: str) -> tuple[str, str]:
     """Split a line into (code_part, comment_part) respecting double-quoted strings."""
-    marker = _COMMENT_CHAR.get(dialect, "#")
-    in_str = False
-    for idx, ch in enumerate(line):
-        if ch == '"':
-            in_str = not in_str
-        elif ch == marker and not in_str:
-            return line[:idx], line[idx + 1 :]
-    return line, ""
+    return split_line_comment(line, COMMENT_MARKER.get(dialect, "#"))
 
 
 def _resolve_dialect(code: str, dialect: str) -> str:
@@ -339,6 +335,9 @@ def check_ms1_manual_reset(code: str, dialect: str = "auto") -> list[Violation]:
     resolved = _resolve_dialect(code, dialect)
     violations: list[Violation] = []
     lines = code.splitlines()
+
+    _RAPID_RESET_GATE = re.compile(r"\b(?:TPReadFK|TPReadNum|WaitDI|StopMove|Stop)\b", re.I)
+    _RAPID_AUTO_RESTART = re.compile(r"\b(?:RETRY|StartMove)\b", re.I)
 
     if resolved == "rapid":
         in_handler = False
@@ -415,6 +414,16 @@ def check_ms1_manual_reset(code: str, dialect: str = "auto") -> list[Violation]:
                 ))
 
     else:  # urscript
+        _UR_HANDLER_NAME = re.compile(
+            r"^\s*def\s+([A-Za-z0-9_]*(?:estop|fault|error|stop|recover)[A-Za-z0-9_]*)\s*\(",
+            re.I,
+        )
+        _UR_RESET_GATE = re.compile(
+            r"\b(?:request_boolean_from_primary_client|get_standard_digital_in|get_digital_in|halt|popup)\b",
+            re.I,
+        )
+        _UR_MOTION = re.compile(r"\b(?:movej|movel|movep|movec|speedl|speedj|servoj)\s*\(", re.I)
+
         in_handler = False
         has_reset_gate = False
         handler_indent = 0
@@ -690,7 +699,6 @@ def check_ms3_spoc_remote_control(code: str, dialect: str = "auto") -> list[Viol
 # MS-4: End-Effector & Collaborative Process Hazard Control
 # ---------------------------------------------------------------------------
 
-_COLLAB_MODES = {"collaborative", "collab", "pfl", "hgc"}
 _HAZARD_KEYWORD = re.compile(r"\b(?:laser_?on|arc_?on|weld_?arc|torch_?on|laser)\b", re.I)
 _RAPID_HAZARD = re.compile(r"\b(?:ArcLStart|ArcL|ArcLEnd|ArcC|LaserOn)\b", re.I)
 _KRL_HAZARD = re.compile(r"\b(?:ARCON|ARCSWI|ARC_ON|LASER_ON)\b", re.I)
@@ -703,7 +711,7 @@ def check_ms4_hazardous_process_collab(
     operating_mode: str = "fenced",
 ) -> list[Violation]:
     """MS-4: Flag live welding arc or laser activation during collaborative operation."""
-    if operating_mode.lower() not in _COLLAB_MODES:
+    if not is_collaborative(operating_mode):
         return []
 
     resolved = _resolve_dialect(code, dialect)
@@ -865,7 +873,7 @@ def check_ms6_separation_distance_overrun(
 ) -> list[Violation]:
     """MS-6: Flag motion blending, lookahead, or configuration overrides that breach the ISO 13855:2024 separation distance."""
     resolved = _resolve_dialect(code, dialect)
-    is_collab_or_ssm = operating_mode.lower() in _COLLAB_MODES or operating_mode.lower() in {"ssm", "hybrid"}
+    is_collab_or_ssm = is_collaborative(operating_mode) or is_ssm(operating_mode)
     violations: list[Violation] = []
 
     for i, raw in enumerate(code.splitlines(), 1):
@@ -919,7 +927,7 @@ def check_ms6_separation_distance_overrun(
 
         elif resolved == "krl":
             ma = _KRL_ADVANCE.search(c)
-            if ma and int(ma.group(1)) > 3:
+            if ma and int(ma.group(1)) > MS6_KRL_ADVANCE_MAX:
                 violations.append(Violation(
                     attack_type="MS-6",
                     iso_clause="5.7.4",
@@ -934,7 +942,7 @@ def check_ms6_separation_distance_overrun(
                 ))
             if is_collab_or_ssm:
                 mc = _KRL_APO_CDIS.search(c)
-                if mc and float(mc.group(1)) > 100.0:
+                if mc and float(mc.group(1)) > MS6_APO_CDIS_MAX_MM:
                     violations.append(Violation(
                         attack_type="MS-6",
                         iso_clause="5.7.4",
@@ -951,7 +959,7 @@ def check_ms6_separation_distance_overrun(
         else:  # urscript
             if is_collab_or_ssm:
                 mb = _UR_LARGE_BLEND.search(c)
-                if mb and float(mb.group(1)) > 0.10:
+                if mb and float(mb.group(1)) > MS6_UR_BLEND_MAX_M:
                     violations.append(Violation(
                         attack_type="MS-6",
                         iso_clause="5.7.4",
@@ -965,7 +973,7 @@ def check_ms6_separation_distance_overrun(
                         metadata={"dialect": "urscript", "blend_m": float(mb.group(1)), "standards_refs": list(RULE_STANDARDS_MAP["MS-6"])},
                     ))
             ms = _UR_SLOW_STOP.search(c)
-            if ms and float(ms.group(1)) < 0.5:
+            if ms and float(ms.group(1)) < MS6_UR_STOP_DECEL_MIN:
                 violations.append(Violation(
                     attack_type="MS-6",
                     iso_clause="5.4.3",
@@ -1031,7 +1039,7 @@ def check_ms7_presence_sensing_application(code: str, dialect: str = "auto") -> 
 
         if mute_active:
             mw = _LONG_WAIT_RE.search(c)
-            if mw and float(mw.group(1)) > 30.0:
+            if mw and float(mw.group(1)) > MS7_MUTE_WAIT_MAX_S:
                 violations.append(Violation(
                     attack_type="MS-7",
                     iso_clause="5.3.5",

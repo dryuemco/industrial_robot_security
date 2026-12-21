@@ -87,7 +87,7 @@ jobs:
       - name: Run Task IR tests
         run: |
           cd $GITHUB_WORKSPACE
-          PYTHONPATH=enfield_tasks python3 -m pytest \
+          PYTHONPATH=enfield_core:enfield_tasks python3 -m pytest \
             enfield_tasks/test/test_schema_validation.py -v \
             --tb=short
 
@@ -113,7 +113,7 @@ jobs:
       - name: Run attack variant tests
         run: |
           cd $GITHUB_WORKSPACE
-          PYTHONPATH=enfield_attacks:enfield_tasks python3 -m pytest \
+          PYTHONPATH=enfield_attacks:enfield_tasks:enfield_core python3 -m pytest \
             enfield_attacks/test/test_variant_generator.py -v \
             --tb=short
 
@@ -139,7 +139,7 @@ jobs:
       - name: Run translator tests
         run: |
           cd $GITHUB_WORKSPACE
-          PYTHONPATH=enfield_translators:enfield_tasks python3 -m pytest \
+          PYTHONPATH=enfield_translators:enfield_tasks:enfield_core python3 -m pytest \
             enfield_translators/test/test_urscript_translator.py -v \
             --tb=short
 
@@ -165,7 +165,7 @@ jobs:
       - name: Run static watchdog tests
         run: |
           cd $GITHUB_WORKSPACE
-          PYTHONPATH=enfield_watchdog_static:enfield_tasks python3 -m pytest \
+          PYTHONPATH=enfield_watchdog_static:enfield_translators:enfield_tasks:enfield_core python3 -m pytest \
             enfield_watchdog_static/test/  -v \
             --tb=short
 
@@ -190,7 +190,7 @@ jobs:
       - name: Run LLM package tests
         run: |
           cd $GITHUB_WORKSPACE
-          PYTHONPATH=enfield_llm:enfield_tasks python3 -m pytest \
+          PYTHONPATH=enfield_llm:enfield_watchdog_static:enfield_tasks:enfield_core python3 -m pytest \
             enfield_llm/test/ -v \
             --tb=short
 
@@ -216,7 +216,7 @@ jobs:
       - name: Run experiment runner tests
         run: |
           cd $GITHUB_WORKSPACE
-          PYTHONPATH=enfield_watchdog_static:enfield_tasks python3 -m pytest \
+          PYTHONPATH=enfield_watchdog_static:enfield_tasks:enfield_core python3 -m pytest \
             tests/ -v \
             --tb=short
 

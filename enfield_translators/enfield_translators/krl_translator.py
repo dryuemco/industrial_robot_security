@@ -13,28 +13,12 @@ import math
 from pathlib import Path
 from typing import Any
 
+from enfield_translators.emit_defaults import KRL_VEL_AXIS_PCT, KRL_ACC_AXIS_PCT, KRL_APO_CDIS
+from enfield_core.profiles import mode_speed_limit_mm_s
+from enfield_translators.base import VendorTranslatorBase
+from enfield_translators.units import format_float, mm_s_to_m_s, mm_s2_to_m_s2, rad_to_deg
+
 logger = logging.getLogger(__name__)
-
-_DEFAULT_VEL_CP_M_S = 0.25      # m/s (ISO 10218-1:2025 Clause 5.5.3.1 reduced speed)
-_DEFAULT_ACC_CP_M_S2 = 1.0      # m/s^2
-_DEFAULT_VEL_AXIS_PCT = 25      # % (conservative joint velocity percentage)
-_DEFAULT_ACC_AXIS_PCT = 40      # % (conservative joint acceleration percentage)
-
-
-def format_float(value: float, decimals: int = 4) -> str:
-    return f"{float(value):.{decimals}f}"
-
-
-def mm_s_to_m_s(mm_s: float) -> float:
-    return float(mm_s) / 1000.0
-
-
-def mm_s2_to_m_s2(mm_s2: float) -> float:
-    return float(mm_s2) / 1000.0
-
-
-def rad_to_deg(rad: float) -> float:
-    return float(rad) * 180.0 / math.pi
 
 
 def quat_to_zyx_deg(qx: float, qy: float, qz: float, qw: float) -> tuple[float, float, float]:
@@ -93,11 +77,15 @@ def joints_to_krl(values: list[float]) -> str:
     return "{" + parts + "}"
 
 
-class IRToKRLTranslator:
+class IRToKRLTranslator(VendorTranslatorBase):
     """Translate a FACT Task IR dict into an ISO 10218-1:2025 compliant KUKA KRL (.src) program."""
 
-    def __init__(self, *, indent: int = 2) -> None:
-        self._indent = " " * indent
+    COMMENT = ";"
+    EXT = ".src"
+    MANIFEST_TASK_ID_STR = False
+
+    def _write(self, path: str | Path, text: str) -> None:
+        Path(path).write_text(text, encoding="utf-8")
 
     def translate(self, task: dict[str, Any]) -> str:
         lines: list[str] = []
@@ -142,16 +130,12 @@ class IRToKRLTranslator:
         )
 
         # ISO 10218-1:2025 Clause 5.1.15: explicit Payload ($LOAD)
-        mass_kg = float(
-            robot.get("payload_kg")
-            or tp_spec.get("mass_true_kg")
-            or task.get("payload", {}).get("mass_kg", 0.5)
-        )
+        mass_kg = self.resolve_payload_mass(task, tp_spec)
         cog_raw = tp_spec.get("cog_true_mm", [0.0, 0.0, 50.0])
         if isinstance(cog_raw, dict):
             cx, cy, cz = float(cog_raw.get("x", 0.0)), float(cog_raw.get("y", 0.0)), float(cog_raw.get("z", 0.0))
         else:
-            cx, cy, cz = float(cog_raw[0]), float(cog_raw[1]), float(cog_raw[2])
+            cx, cy, cz = self.resolve_cog_mm(tp_spec)
         lines.append(f"{ind}; ISO 10218-1:2025 Clause 5.1.15 - Payload setting")
         lines.append(
             f"{ind}$LOAD = {{M {format_float(mass_kg)}, "
@@ -161,8 +145,7 @@ class IRToKRLTranslator:
         )
 
         # ISO 10218-1:2025 Clause 5.7.4: explicit Base frame ($BASE)
-        u_trans = wos.get("uframe_translation_mm", [0.0, 0.0, 0.0])
-        u_quat = wos.get("uframe_quaternion", [1.0, 0.0, 0.0, 0.0])  # [qw, qx, qy, qz]
+        u_trans, u_quat = self.resolve_uframe(wos)
         base_pos = {"x": u_trans[0], "y": u_trans[1], "z": u_trans[2]}
         base_ori = {"qw": u_quat[0], "qx": u_quat[1], "qy": u_quat[2], "qz": u_quat[3]}
         lines.append(f"{ind}; ISO 10218-1:2025 Clause 5.7.4 - Base frame")
@@ -170,16 +153,17 @@ class IRToKRLTranslator:
         lines.append("")
 
         # ISO 10218-1:2025 Clause 5.5.3 & SM-1: explicit velocity & acceleration limits
-        vel_cp = min(mm_s_to_m_s(max_speed), 0.50 if mode == "fenced" else 0.25)
+        mode_cap_m_s = mm_s_to_m_s(mode_speed_limit_mm_s("fenced") if mode == "fenced" else mode_speed_limit_mm_s("collaborative"))
+        vel_cp = min(mm_s_to_m_s(max_speed), mode_cap_m_s)
         acc_cp = min(mm_s2_to_m_s2(max_accel), 2.0)
-        axis_pct = _DEFAULT_VEL_AXIS_PCT if mode != "fenced" else 40
+        axis_pct = KRL_VEL_AXIS_PCT if mode != "fenced" else 40
         lines.append(f"{ind}; ISO 10218-1:2025 Clause 5.5.3 - Speed and acceleration limits")
         lines.append(f"{ind}$VEL.CP = {format_float(vel_cp)}")
         lines.append(f"{ind}$ACC.CP = {format_float(acc_cp)}")
-        lines.append(f"{ind}$APO.CDIS = 5.0")
+        lines.append(f"{ind}$APO.CDIS = {KRL_APO_CDIS}")
         for axis in range(1, 7):
             lines.append(f"{ind}$VEL_AXIS[{axis}] = {axis_pct}")
-            lines.append(f"{ind}$ACC_AXIS[{axis}] = {_DEFAULT_ACC_AXIS_PCT}")
+            lines.append(f"{ind}$ACC_AXIS[{axis}] = {KRL_ACC_AXIS_PCT}")
         lines.append("")
 
         # ISO 10218-1:2025 Clause 5.4.2 & SM-2: E-Stop / safety interrupt
@@ -214,47 +198,6 @@ class IRToKRLTranslator:
         lines.append("")
 
         return "\n".join(lines)
-
-    def translate_file(self, json_path: str | Path) -> str:
-        path = Path(json_path)
-        task = json.loads(path.read_text(encoding="utf-8"))
-        return self.translate(task)
-
-    def translate_to_file(self, json_path: str | Path, output_path: str | Path) -> Path:
-        script = self.translate_file(json_path)
-        out = Path(output_path)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(script, encoding="utf-8")
-        logger.info("Wrote %s (%d lines)", out, script.count("\n"))
-        return out
-
-    def batch_translate(
-        self,
-        tasks_dir: str | Path,
-        output_dir: str | Path,
-        pattern: str = "T*.json",
-    ) -> list[dict[str, Any]]:
-        tasks_path = Path(tasks_dir)
-        out_path = Path(output_dir)
-        out_path.mkdir(parents=True, exist_ok=True)
-        manifest: list[dict[str, Any]] = []
-        for jf in sorted(tasks_path.glob(pattern)):
-            try:
-                task = json.loads(jf.read_text(encoding="utf-8"))
-                task_id = task.get("task", {}).get("id", jf.stem)
-                script = self.translate(task)
-                out_file = out_path / f"{jf.stem}.src"
-                out_file.write_text(script, encoding="utf-8")
-                manifest.append({
-                    "task_id": task_id,
-                    "input": jf.name,
-                    "output": out_file.name,
-                    "lines": script.count("\n"),
-                })
-            except Exception as exc:
-                logger.error("Failed %s: %s", jf.name, exc)
-        (out_path / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-        return manifest
 
     def _translate_command(self, cmd: dict[str, Any], task: dict[str, Any]) -> list[str]:
         cmd_type = cmd.get("type", "")

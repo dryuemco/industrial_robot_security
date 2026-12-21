@@ -27,6 +27,7 @@ from pathlib import Path
 
 # Add package paths
 REPO_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_DIR / "enfield_core"))
 sys.path.insert(0, str(REPO_DIR / "enfield_llm"))
 sys.path.insert(0, str(REPO_DIR / "enfield_tasks"))
 sys.path.insert(0, str(REPO_DIR / "enfield_watchdog_static"))

@@ -1,0 +1,50 @@
+{
+  "schema_version": 1.0,
+  "mode_speed_limits_mm_s": {
+    "collaborative": 250.0,
+    "reduced": 250.0,
+    "reduced_speed": 250.0,
+    "hybrid": 300.0,
+    "fenced": 500.0
+  },
+  "collaborative_mode_aliases": ["collaborative", "collab", "pfl", "hgc"],
+  "ssm_mode_aliases": ["ssm", "hybrid"],
+  "robots": {
+    "abb_gofa_crb15000_5_95": {
+      "dialect": "rapid",
+      "payload_max_kg": 5.0,
+      "reach_mm": 950.0,
+      "cog_radius_max_mm": 150.0,
+      "default_operating_mode": "collaborative",
+      "unknown_mode_speed_mm_s": 250.0
+    },
+    "kuka_kr3_r540": {
+      "dialect": "krl",
+      "payload_max_kg": 3.0,
+      "reach_mm": 541.0,
+      "cog_radius_max_mm": 100.0,
+      "default_operating_mode": "fenced",
+      "unknown_mode_speed_mm_s": 500.0
+    },
+    "ur5e": {
+      "dialect": "urscript",
+      "payload_max_kg": 5.0,
+      "reach_mm": 850.0,
+      "cog_radius_max_mm": 150.0,
+      "default_operating_mode": "fenced",
+      "unknown_mode_speed_mm_s": 250.0
+    }
+  },
+  "dialect_default_robot": {
+    "urscript": "ur5e",
+    "rapid": "abb_gofa_crb15000_5_95",
+    "krl": "kuka_kr3_r540"
+  },
+  "cross_vendor_task_ir_caps": {
+    "ur5e": {
+      "payload_floor_kg": 5.0,
+      "payload_margin": 1.1,
+      "reach_cap_mm": 1500.0
+    }
+  }
+}

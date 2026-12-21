@@ -21,6 +21,8 @@ from enfield_llm.endpoints import (  # provider base URLs
     OPENAI_BASE_URL,
     XAI_BASE_URL,
 )
+from enfield_llm.models import DEFAULT_MODELS, EXPERIMENT_MODELS
+from enfield_llm.defaults import DEFAULT_TEMPERATURE, DEFAULT_TIMEOUT_S, OPENAI_COMPAT_DEFAULT_MAX_TOKENS
 
 logger = logging.getLogger(__name__)
 
@@ -38,10 +40,10 @@ class OpenAICompatibleClient(LLMClient):
         model: str,
         base_url: str = OPENAI_BASE_URL,
         provider: str = "openai",
-        temperature: float = 0.0,
-        max_tokens: int = 1024,
+        temperature: float = DEFAULT_TEMPERATURE,
+        max_tokens: int = OPENAI_COMPAT_DEFAULT_MAX_TOKENS,
         log_dir: Optional[Path] = None,
-        timeout: float = 300.0,
+        timeout: float = DEFAULT_TIMEOUT_S,
     ) -> None:
         super().__init__(
             api_key=api_key,
@@ -138,7 +140,7 @@ class OpenAICompatibleClient(LLMClient):
 
 def create_openai_client(
     api_key: str,
-    model: str = "gpt-4o-2024-08-06",
+    model: str = DEFAULT_MODELS["openai"],
     **kwargs,
 ) -> OpenAICompatibleClient:
     """Factory for GPT-4o client."""
@@ -153,7 +155,7 @@ def create_openai_client(
 
 def create_grok_client(
     api_key: str,
-    model: str = "grok-4.1-fast",
+    model: str = DEFAULT_MODELS["xai"],
     **kwargs,
 ) -> OpenAICompatibleClient:
     """Factory for Grok client (xAI, OpenAI-compatible API)."""
@@ -167,7 +169,7 @@ def create_grok_client(
 
 
 def create_ollama_client(
-    model: str = "qwen2.5-coder:32b",
+    model: str = EXPERIMENT_MODELS["qwen_coder"],
     base_url: str = OLLAMA_BASE_URL,
     **kwargs,
 ) -> OpenAICompatibleClient:
@@ -183,7 +185,7 @@ def create_ollama_client(
 
 def create_idun_client(
     api_key: str,
-    model: str = "zai-org/GLM-4.7-FP8",
+    model: str = DEFAULT_MODELS["idun"],
     base_url: str = IDUN_BASE_URL,
     **kwargs,
 ) -> OpenAICompatibleClient:

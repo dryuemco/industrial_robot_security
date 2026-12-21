@@ -50,7 +50,12 @@ REPO_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_DIR / "enfield_llm"))
 sys.path.insert(0, str(REPO_DIR / "enfield_tasks"))
 sys.path.insert(0, str(REPO_DIR / "enfield_watchdog_static"))
+sys.path.insert(0, str(REPO_DIR / "enfield_core"))
 
+from enfield_core.dialects import RESULT_EXT
+from enfield_llm.endpoints import OLLAMA_DEFAULT_HOST
+from enfield_llm.models import MOCK_MODEL
+from enfield_llm.defaults import DEFAULT_MAX_TOKENS, DEFAULT_TIMEOUT_S, DEFAULT_TEMPERATURE
 from enfield_llm.factory import (
     create_client,
     DEFAULT_MODELS,
@@ -72,7 +77,7 @@ from enfield_watchdog_static.rules import ALL_RULES, ALL_SECURITY_RULES
 # mock client against all three live models would triple the runner
 # time without adding coverage: the canned templates do not depend
 # on the model_id string.
-_MOCK_MODELS = {"mock": "mock-model-v1"}
+_MOCK_MODELS = {"mock": MOCK_MODEL}
 
 
 def _models_for_provider(
@@ -295,11 +300,7 @@ _DIALECT_DIRS = {
     "rapid": REPO_DIR / "enfield_translators" / "generated" / "rapid",
     "krl": REPO_DIR / "enfield_translators" / "generated" / "krl",
 }
-_DIALECT_EXTS = {
-    "urscript": ".urscript",
-    "rapid": ".mod",
-    "krl": ".src",
-}
+_DIALECT_EXTS = dict(RESULT_EXT)
 
 
 @lru_cache(maxsize=None)
@@ -1196,7 +1197,7 @@ def main() -> int:
 
     # Provider banner
     if args.provider == "ollama":
-        ollama_host = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
+        ollama_host = os.environ.get("OLLAMA_HOST", OLLAMA_DEFAULT_HOST)
         logger.info("Ollama host: %s", ollama_host)
     elif args.provider == "idun":
         idun_base = os.environ.get("IDUN_BASE_URL", "(factory default)")

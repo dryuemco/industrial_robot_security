@@ -31,6 +31,7 @@ from collections import defaultdict
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "enfield_core"))
 sys.path.insert(0, str(REPO / "enfield_watchdog_static"))
 sys.path.insert(0, str(REPO / "enfield_tasks"))
 
