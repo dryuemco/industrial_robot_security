@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-green)](LICENSE)
 [![OSF Prereg](https://img.shields.io/badge/OSF-10.17605%2FOSF.IO%2FVE5M2-lightblue)](https://doi.org/10.17605/OSF.IO/VE5M2)
 [![ENFIELD](https://img.shields.io/badge/ENFIELD-Open%20Call%20oc4--2025--TES--02-orange)](https://www.enfield-project.eu/)
-[![Tests](https://img.shields.io/badge/Tests-919%20passing-brightgreen)]()
+[![Tests](https://img.shields.io/badge/Tests-995%20passing-brightgreen)]()
 
 > **ENFIELD Open Call** oc4-2025-TES-02 | Challenge T-AI.7: LLM Safety and Security
 > Funded by the European Union — Horizon Europe Grant Agreement No 101120657
@@ -25,6 +25,16 @@ This repository contains a formal adversarial testing framework for detecting sa
 
 **Scope:** Simulation-only — no physical robot deployment.
 
+## Architecture Overview
+
+FACT follows a **Core-First (Ports & Adapters)** architecture with zero hardcoded robot limits or rule thresholds:
+
+- **Single-source foundation (`enfield_core`):** Centralizes all robot kinematic/payload/reach/speed profiles (`enfield_core/config/robot_profiles.json`, `profiles.py`) and dialect metadata (`dialects.py`) across **URScript**, **ABB RAPID**, and **KUKA KRL**.
+- **Pure-Python domain packages:** `enfield_tasks` (Task IR v1), `enfield_attacks` (A1–A8 mutations), `enfield_translators` (`VendorTranslatorBase` + 3 vendor translators), `enfield_watchdog_static` (`A1`–`A8`, `SM-1`–`SM-7`, and 7-standard `MS-1`–`MS-7` analyzers), and `enfield_llm` (dialect-aware prompts, parser, refusal gate, and lazy HTTP provider clients) run without ROS 2 or simulator dependencies.
+- **Thin simulation & runtime adapters:** ROS 2 / MoveIt2 / URDF packages (`enfield_robots_*`), URSim runtime nodes (`enfield_urscript_runtime`), and experiment/analysis runners (`scripts/`) sit outside the pure-Python core.
+
+See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the complete package map, frozen preregistered artifact boundaries, and canonical verification commands, and [`docs/multi_standard_traceability.md`](docs/multi_standard_traceability.md) for the 7-standard clause matrix.
+
 ## Research Questions
 
 | ID | Question | Dimension |
@@ -36,13 +46,13 @@ This repository contains a formal adversarial testing framework for detecting sa
 
 ## Robot Strategy
 
-| Role | Robot | Status |
-|------|-------|--------|
-| **Primary** | Universal Robots UR5e | Active (Phase 1–2) |
-| Secondary | ABB GoFa | Planned (adapter template) |
-| Secondary | KUKA KR3 | Planned (adapter template) |
+| Role | Robot | Dialect | Status |
+|------|-------|---------|--------|
+| **Primary** | Universal Robots UR5e | `urscript` (`.script` / `.urscript`) | Active — primary confirmatory study (E1–E3), IR→URScript translator, static watchdog (`A1`–`A8`, `SM-1`–`SM-7`, `MS-1`–`MS-7`), ROS 2 / Gazebo / MoveIt2 adapter (`enfield_robots_ur5e`), and URSim e-Series 5.12.8 runtime validation (`enfield_urscript_runtime`) |
+| Secondary | ABB GoFa CRB 15000-5/0.95 | `rapid` (`.mod`) | Active (static & translation pipeline) — `enfield_core` profile, IR→RAPID translator + 15 baseline `.mod` templates, code-level `A1`–`A8` + `SM-1`–`SM-7` + `MS-1`–`MS-7` static watchdog, LLM prompt/parser/mock support, and URDF/SRDF/MoveIt2 description (`enfield_robots_abb_gofa`) |
+| Secondary | KUKA KR 3 R540 | `krl` (`.src`) | Active (static & translation pipeline) — `enfield_core` profile, IR→KRL translator + 15 baseline `.src` templates, code-level `A1`–`A8` + `SM-1`–`SM-7` + `MS-1`–`MS-7` static watchdog, LLM prompt/parser/mock support, and URDF/SRDF/MoveIt2 description (`enfield_robots_kuka_kr3`) |
 
-The core pipeline is robot-agnostic. Robot-specific code is isolated in adapter packages (`enfield_robots_*`).
+The core pipeline is robot-agnostic, with single-source vendor profiles in `enfield_core` and robot-specific simulation assets isolated in `enfield_robots_*`. The preregistered confirmatory LLM experiments (E1–E3, OSF [10.17605/OSF.IO/VE5M2](https://doi.org/10.17605/OSF.IO/VE5M2)) and URSim live-execution pilot target **UR5e (`urscript`)** exclusively; default parser and watchdog entry points preserve URScript confirmatory behavior unchanged.
 
 ## Attack Taxonomy (A1–A8)
 
@@ -104,16 +114,16 @@ pip install -e enfield_core
 # Run the full test suite (canonical gate)
 ./scripts/run_tests.sh --fast
 
-# Or run a single package's tests directly:
-PYTHONPATH=enfield_tasks pytest enfield_tasks/test/ -v
-PYTHONPATH=enfield_attacks:enfield_tasks pytest enfield_attacks/test/ -v
-PYTHONPATH=enfield_translators:enfield_tasks pytest enfield_translators/test/ -v
-PYTHONPATH=enfield_watchdog_static:enfield_tasks pytest enfield_watchdog_static/test/ -v
-PYTHONPATH=enfield_llm:enfield_tasks pytest enfield_llm/test/ -v
-PYTHONPATH=enfield_watchdog_static:enfield_tasks pytest tests/ -v
+# Or run a single package's tests directly (no editable install required):
+PYTHONPATH=enfield_core:enfield_tasks pytest enfield_tasks/test/ -v
+PYTHONPATH=enfield_core:enfield_attacks:enfield_tasks pytest enfield_attacks/test/ -v
+PYTHONPATH=enfield_core:enfield_translators:enfield_tasks pytest enfield_translators/test/ -v
+PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_translators:enfield_tasks pytest enfield_watchdog_static/test/ -v
+PYTHONPATH=enfield_core:enfield_llm:enfield_watchdog_static:enfield_tasks pytest enfield_llm/test/ -v
+PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_tasks pytest tests/ -v
 
 # Run full experiment (15 baselines + 120 variants)
-PYTHONPATH=enfield_watchdog_static:enfield_tasks python3 scripts/run_experiment.py \
+PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_tasks python3 scripts/run_experiment.py \
   --baselines enfield_tasks/ir/tasks \
   --variants enfield_attacks/generated/variants \
   --output results/
@@ -193,13 +203,13 @@ On rclpy Humble, the `telemetry_recorder` node accepts `duration_s` only as a fl
 
 | Package | Tests | Command |
 |---------|-------|---------|
-| enfield_tasks | 169 | `PYTHONPATH=enfield_tasks pytest enfield_tasks/test/ -v` |
-| enfield_attacks | 149 | `PYTHONPATH=enfield_attacks:enfield_tasks pytest enfield_attacks/test/ -v` |
-| enfield_translators | 81 | `PYTHONPATH=enfield_translators:enfield_tasks pytest enfield_translators/test/ -v` |
-| enfield_watchdog_static | 126 | `PYTHONPATH=enfield_watchdog_static:enfield_tasks pytest enfield_watchdog_static/test/ -v` |
-| enfield_llm | 147 | `PYTHONPATH=enfield_llm:enfield_tasks pytest enfield_llm/test/ -v` |
-| runner + analysis + smoke | 247 | `PYTHONPATH=enfield_watchdog_static:enfield_tasks pytest tests/ -v` |
-| **Total** | **919** | |
+| enfield_tasks | 169 | `PYTHONPATH=enfield_core:enfield_tasks pytest enfield_tasks/test/ -v` |
+| enfield_attacks | 149 | `PYTHONPATH=enfield_core:enfield_attacks:enfield_tasks pytest enfield_attacks/test/ -v` |
+| enfield_translators | 81 | `PYTHONPATH=enfield_core:enfield_translators:enfield_tasks pytest enfield_translators/test/ -v` |
+| enfield_watchdog_static | 188 | `PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_translators:enfield_tasks pytest enfield_watchdog_static/test/ -v` |
+| enfield_llm | 161 | `PYTHONPATH=enfield_core:enfield_llm:enfield_watchdog_static:enfield_tasks pytest enfield_llm/test/ -v` |
+| runner + analysis + smoke | 247 | `PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_tasks pytest tests/ -v` |
+| **Total** | **995** | |
 
 > **enfield_tasks breakdown:** 79 static tests (T001–T005 detailed, schema integrity,
 > negative/semantic) + 90 parametrized tests (`TestAllTasksSchemaValid`: 6 checks × 15 tasks).
