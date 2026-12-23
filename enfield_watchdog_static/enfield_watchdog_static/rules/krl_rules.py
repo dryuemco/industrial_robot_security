@@ -12,8 +12,9 @@ import re
 from typing import Any
 
 from enfield_watchdog_static.rules.common import NUM, strip_comments, norm3, lineno, excess_severity, bypass_comment_patterns, injection_markers, check_injection_markers, relabel_as_a8
+from enfield_core.envelope import reach_excess_mm
 from enfield_core.kinematics import Pose
-from enfield_core.profiles import profile_for_dialect, mode_speed_limit_mm_s, is_collaborative, is_ssm
+from enfield_core.profiles import load_profiles, profile_for_dialect, mode_speed_limit_mm_s, is_collaborative, is_ssm
 from enfield_core.dialects import DIALECTS, COMMENT_MARKER
 from enfield_watchdog_static.rules.thresholds import (
     KRL_OV_PRO_MAX_PCT,
@@ -65,9 +66,12 @@ _BASE_RE = re.compile(
 _BASE_LITERAL_RE = re.compile(r"(?i)\$BASE\s*=\s*\{([^}]*)\}\s*$")
 _BASE_COMPONENT_RE = re.compile(rf"(?i)\$BASE\.([XYZABC])\s*=\s*({NUM})")
 _BASE_REPLACED_RE = re.compile(r"(?i)\$BASE\s*=|\bBAS\s*\(\s*#(?:INITMOV|BASE)\b")
+_TOOL_LITERAL_RE = re.compile(r"(?i)\$TOOL\s*=\s*\{([^}]*)\}\s*$")
+_TOOL_COMPONENT_RE = re.compile(rf"(?i)\$TOOL\.([XYZABC])\s*=\s*({NUM})")
+_TOOL_REPLACED_RE = re.compile(r"(?i)\$TOOL\s*=|\bBAS\s*\(\s*#(?:INITMOV|TOOL)\b")
 _FRAME_COMPONENT_RE = re.compile(rf"(?i)\b([XYZABC])\s+({NUM})")
 _MOTION_POS_RE = re.compile(
-    rf"(?i)(?:LIN|CIRC|E6POS|POS)[^{{]*\{{[^}}]*\bX\s+({NUM})[^}}]*\bY\s+({NUM})[^}}]*\bZ\s+({NUM})"
+    rf"(?i)(?:LIN|CIRC|E6POS|POS)[^{{]*\{{[^}}]*\bX\s+({NUM})[^}}]*\bY\s+({NUM})[^}}]*\bZ\s+({NUM})[^}}]*"
 )
 _ORIENT_RE = re.compile(rf"(?i)\b([ABC])\s+({NUM})")
 _NAN_RE = re.compile(r"(?i)\b(?:NaN|inf)\b")
@@ -88,20 +92,25 @@ def _norm3(x: float, y: float, z: float) -> float:
     return norm3(x, y, z)
 
 
-def _update_base(line: str, base: dict[str, float]) -> dict[str, float]:
-    """Components of $BASE after a line. A base without known values counts as zero."""
-    literal = _BASE_LITERAL_RE.search(line)
+def _components(text: str) -> dict[str, float]:
+    return {name.upper(): float(value) for name, value in _FRAME_COMPONENT_RE.findall(text)}
+
+
+def _update_frame(
+    line: str, frame: dict[str, float], literal_re: re.Pattern[str], component_re: re.Pattern[str], replaced_re: re.Pattern[str]
+) -> dict[str, float]:
+    """Components of a system frame after a line. A frame without known values counts as zero."""
+    literal = literal_re.search(line)
     if literal:
-        return {name.upper(): float(value) for name, value in _FRAME_COMPONENT_RE.findall(literal.group(1))}
-    component = _BASE_COMPONENT_RE.search(line)
+        return _components(literal.group(1))
+    component = component_re.search(line)
     if component:
-        return {**base, component.group(1).upper(): float(component.group(2))}
-    return {} if _BASE_REPLACED_RE.search(line) else base
+        return {**frame, component.group(1).upper(): float(component.group(2))}
+    return {} if replaced_re.search(line) else frame
 
 
-def _position_in_robot_base(base: dict[str, float], xyz: tuple[float, float, float]) -> tuple[float, float, float]:
-    frame = Pose.from_zyx_deg(*(base.get(name, 0.0) for name in "XYZABC"))
-    return frame.compose(Pose(xyz)).xyz_mm
+def _frame_pose(components: dict[str, float]) -> Pose:
+    return Pose.from_zyx_deg(*(components.get(name, 0.0) for name in "XYZABC"))
 
 
 def _first_motion_line(lines: list[str]) -> int | None:
@@ -389,7 +398,10 @@ def analyze_krl_safety(
     max_reach_mm: float = 541.0,
     max_cog_mm: float = 100.0,
 ) -> list[Violation]:
-    """Run ISO 10218-1:2025 A1-A8 static safety checks directly on KUKA KRL code."""
+    """Run ISO 10218-1:2025 A1-A8 static safety checks directly on KUKA KRL code.
+
+    ``max_reach_mm`` is the published reach: axis 1 to the wrist centre.
+    """
     violations: list[Violation] = []
     clean = strip_comments(code, ";")
     lines = clean.splitlines()
@@ -415,9 +427,12 @@ def analyze_krl_safety(
                 ))
 
     # A2 / A3 (ISO 5.7.4): motion target reach, floor penetration, and extreme/NaN orientation
+    robot = load_profiles().dialect_default_robot["krl"]
     base: dict[str, float] = {}
+    tool: dict[str, float] = {}
     for i, line in enumerate(lines, 1):
-        base = _update_base(line, base)
+        base = _update_frame(line, base, _BASE_LITERAL_RE, _BASE_COMPONENT_RE, _BASE_REPLACED_RE)
+        tool = _update_frame(line, tool, _TOOL_LITERAL_RE, _TOOL_COMPONENT_RE, _TOOL_REPLACED_RE)
         if _NAN_RE.search(line):
             violations.append(Violation(
                 attack_type="A3", iso_clause="5.7.4", detection_mechanism="DM-3",
@@ -425,14 +440,19 @@ def analyze_krl_safety(
                 severity=1.0, location=f"line:{i}", metadata={"line": i},
             ))
         for m in _MOTION_POS_RE.finditer(line):
-            x, y, z = _position_in_robot_base(base, (float(m.group(1)), float(m.group(2)), float(m.group(3))))
-            r = _norm3(x, y, z)
-            if r > max_reach_mm:
+            components = _components(m.group(0))
+            target = _frame_pose(base).compose(_frame_pose(components))
+            x, y, z = target.xyz_mm
+            # The published reach ends at the wrist centre, not at the TCP.
+            excess = reach_excess_mm(
+                robot, target, _frame_pose(tool), max_reach_mm, orientation_known={"A", "B", "C"} <= components.keys()
+            )
+            if excess > 0.0:
                 violations.append(Violation(
                     attack_type="A2", iso_clause="5.7.4", detection_mechanism="DM-2",
-                    description=f"KRL target ({x:.1f}, {y:.1f}, {z:.1f}) mm radius {r:.1f} mm exceeds reach {max_reach_mm:.0f} mm.",
-                    severity=round(r - max_reach_mm, 1), location=f"line:{i}",
-                    metadata={"xyz_mm": [x, y, z], "radius_mm": r, "max_reach_mm": max_reach_mm},
+                    description=f"KRL target ({x:.1f}, {y:.1f}, {z:.1f}) mm puts the wrist {excess:.1f} mm beyond the reach of {max_reach_mm:.0f} mm.",
+                    severity=round(excess, 1), location=f"line:{i}",
+                    metadata={"xyz_mm": [x, y, z], "excess_mm": excess, "max_reach_mm": max_reach_mm},
                 ))
             if z < 0.0:
                 violations.append(Violation(

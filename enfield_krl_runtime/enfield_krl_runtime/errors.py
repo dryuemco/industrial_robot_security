@@ -19,6 +19,7 @@ VALUE_RANGE = "value_range"
 NOT_INITIALISED = "not_initialised"
 PAYLOAD = "payload"
 DEADLOCK = "deadlock"
+MOTION_AFTER_STOP = "motion_after_stop"
 
 
 @dataclass(frozen=True)

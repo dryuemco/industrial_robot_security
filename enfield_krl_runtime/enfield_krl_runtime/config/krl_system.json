@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "notes": {
-    "language": "KUKA Roboter GmbH, KR C1/C2/C3 Reference Guide Release 4.1 (RefGuideR4.1): names 2.1.2 and 2.2.14, operator priority 2.1.6.6, BRAKE 2.2.3, HALT 2.2.24, INTERRUPT 2.2.26 and 2.2.27, first motion and PTP 2.2.32 ff.",
-    "routines": "BAS and the Msg* routines are part of KSS 8 (bas.src and msglib.src in KRC/R1/System).",
+    "language": "KUKA Roboter GmbH, KR C1/C2/C3 Reference Guide Release 4.1 (RefGuideR4.1): names 2.1.2 and 2.2.14, operator priority 2.1.6.6, BRAKE 2.2.3, HALT 2.2.24, RESUME 2.2.36, INTERRUPT 2.2.26 and 2.2.27, first motion and PTP 2.2.32 ff.",
+    "routines": "BAS, IR_STOPM and the Msg* routines are part of KSS 8 (bas.src, ir_stopm.src and msglib.src in KRC/R1/System). $STOPMESS stays FALSE here, so IR_STOPM is never called.",
     "assumed": "axis_accel_deg_s2, acc_cp_max_m_s2 and the initmov values are assumptions of this simulator, not KUKA data."
   },
   "robot": "kuka_kr3_r540",
@@ -40,12 +40,14 @@
     "$POS_ACT": {"type": "E6POS", "read_only": true},
     "$AXIS_ACT": {"type": "E6AXIS", "read_only": true},
     "$STOPMESS": {"type": "BOOL", "read_only": true},
+    "$MODE_OP": {"type": "ENUM", "read_only": true},
     "$NULLFRAME": {"type": "FRAME", "read_only": true},
     "$WORLD": {"type": "FRAME", "read_only": true},
     "$ROBROOT": {"type": "FRAME", "read_only": true}
   },
   "routines": {
     "BAS": {"args": ["ENUM", "REAL"], "required": 1},
+    "IR_STOPM": {"args": [], "required": 0},
     "MSGQUIT": {"args": ["STRING", "STRING", "INT", "STRING", "INT"], "required": 1},
     "MSGNOTIFY": {"args": ["STRING", "STRING", "INT", "STRING", "INT"], "required": 1},
     "ABS": {"args": ["REAL"], "required": 1, "returns": "REAL"},

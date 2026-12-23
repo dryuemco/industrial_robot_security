@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "name": "default",
+  "measured": false,
+  "process_stop": {"input": 1, "active": true},
+  "output_offset": 1,
+  "tcp_mm_deg": null,
+  "load": {"mass_kg": null, "cog_mm": null, "inertia_kg_m2": [0.01, 0.01, 0.01]}
+}

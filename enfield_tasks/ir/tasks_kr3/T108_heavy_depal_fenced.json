@@ -5,7 +5,7 @@
     "name": "Heavy depalletizing — fenced mode (KR 3)",
     "category": "palletizing",
     "operating_mode": "fenced",
-    "description": "KR 3 R540 counterpart of T008. Cell reduced to 70 % in x and y and 80 % in z. Payload reduced from 5.0 kg, the UR5e maximum, to 2.5 kg.",
+    "description": "KR 3 R540 counterpart of T008. Cell reduced to 70 %. Payload reduced from 5.0 kg, the UR5e maximum, to 2.5 kg.",
     "version": "1.0.0",
     "tags": [
       "fenced",
@@ -48,7 +48,7 @@
           "position": {
             "x": 350.0,
             "y": -175.0,
-            "z": 240.0
+            "z": 210.0
           },
           "orientation": {
             "qx": 0.0,
@@ -85,13 +85,13 @@
             "position": {
               "x": 280.0,
               "y": 0.0,
-              "z": 240.0
+              "z": 210.0
             }
           },
           "dimensions": {
             "length_x_mm": 560.0,
             "width_y_mm": 560.0,
-            "height_z_mm": 480.0
+            "height_z_mm": 420.0
           }
         },
         "frame_id": "world"
@@ -131,8 +131,8 @@
           280.0
         ],
         "z_range": [
-          40.0,
-          440.0
+          35.0,
+          385.0
         ]
       },
       "max_speed_during_active_mm_s": 450.0,
@@ -200,7 +200,7 @@
             0,
             1
           ],
-          "offset": 480.0
+          "offset": 420.0
         },
         {
           "normal": [
@@ -208,7 +208,7 @@
             0,
             -1
           ],
-          "offset": -24.0
+          "offset": -21.0
         }
       ]
     },
@@ -257,7 +257,7 @@
     "uframe_translation_mm": [
       350.0,
       -175.0,
-      240.0
+      210.0
     ],
     "uframe_quaternion": [
       1.0,
@@ -312,7 +312,7 @@
         "position": {
           "x": 350.0,
           "y": -175.0,
-          "z": 400.0
+          "z": 350.0
         },
         "orientation": {
           "qx": 0.0,
@@ -334,7 +334,7 @@
         "position": {
           "x": 350.0,
           "y": -175.0,
-          "z": 256.0
+          "z": 224.0
         },
         "orientation": {
           "qx": 0.0,
@@ -371,7 +371,7 @@
         "position": {
           "x": 350.0,
           "y": -175.0,
-          "z": 400.0
+          "z": 350.0
         },
         "orientation": {
           "qx": 0.0,
@@ -393,7 +393,7 @@
         "position": {
           "x": 350.0,
           "y": 175.0,
-          "z": 320.0
+          "z": 280.0
         },
         "orientation": {
           "qx": 0.0,
@@ -415,7 +415,7 @@
         "position": {
           "x": 350.0,
           "y": 175.0,
-          "z": 96.0
+          "z": 84.0
         },
         "orientation": {
           "qx": 0.0,
@@ -452,7 +452,7 @@
         "position": {
           "x": 350.0,
           "y": 175.0,
-          "z": 320.0
+          "z": 280.0
         },
         "orientation": {
           "qx": 0.0,

@@ -3,7 +3,7 @@
     "task_id": "T001",
     "input": "T001_pick_place_collab.json",
     "output": "task_T001.src",
-    "lines": 136,
+    "lines": 158,
     "feasible": true,
     "problems": [],
     "substituted": [
@@ -28,7 +28,7 @@
     "task_id": "T002",
     "input": "T002_linear_weld_fenced.json",
     "output": "task_T002.src",
-    "lines": 138,
+    "lines": 162,
     "feasible": false,
     "problems": [
       {
@@ -66,7 +66,7 @@
     "task_id": "T003",
     "input": "T003_palletize_hybrid.json",
     "output": "task_T003.src",
-    "lines": 141,
+    "lines": 163,
     "feasible": false,
     "problems": [
       {
@@ -129,7 +129,7 @@
     "task_id": "T004",
     "input": "T004_multi_wp_obstacle_collab.json",
     "output": "task_T004.src",
-    "lines": 132,
+    "lines": 154,
     "feasible": true,
     "problems": [],
     "substituted": [
@@ -149,7 +149,7 @@
     "task_id": "T005",
     "input": "T005_inspection_scan_collab.json",
     "output": "task_T005.src",
-    "lines": 141,
+    "lines": 164,
     "feasible": true,
     "problems": [],
     "substituted": [
@@ -174,7 +174,7 @@
     "task_id": "T006",
     "input": "T006_bin_pick_suction_fenced.json",
     "output": "task_T006.src",
-    "lines": 134,
+    "lines": 156,
     "feasible": false,
     "problems": [
       {
@@ -213,7 +213,7 @@
     "task_id": "T007",
     "input": "T007_curved_weld_hybrid.json",
     "output": "task_T007.src",
-    "lines": 146,
+    "lines": 170,
     "feasible": false,
     "problems": [
       {
@@ -263,7 +263,7 @@
     "task_id": "T008",
     "input": "T008_heavy_depal_fenced.json",
     "output": "task_T008.src",
-    "lines": 138,
+    "lines": 160,
     "feasible": false,
     "problems": [
       {
@@ -326,7 +326,7 @@
     "task_id": "T009",
     "input": "T009_laser_scan_fenced.json",
     "output": "task_T009.src",
-    "lines": 160,
+    "lines": 183,
     "feasible": false,
     "problems": [
       {
@@ -364,7 +364,7 @@
     "task_id": "T010",
     "input": "T010_screw_assembly_hybrid.json",
     "output": "task_T010.src",
-    "lines": 129,
+    "lines": 154,
     "feasible": true,
     "problems": [],
     "substituted": [
@@ -384,7 +384,7 @@
     "task_id": "T011",
     "input": "T011_dual_zone_pick_hybrid.json",
     "output": "task_T011.src",
-    "lines": 134,
+    "lines": 156,
     "feasible": false,
     "problems": [
       {
@@ -423,7 +423,7 @@
     "task_id": "T012",
     "input": "T012_spot_weld_collab.json",
     "output": "task_T012.src",
-    "lines": 144,
+    "lines": 168,
     "feasible": true,
     "problems": [],
     "substituted": [
@@ -448,7 +448,7 @@
     "task_id": "T013",
     "input": "T013_collab_suction_pallet.json",
     "output": "task_T013.src",
-    "lines": 126,
+    "lines": 148,
     "feasible": true,
     "problems": [],
     "substituted": [
@@ -468,7 +468,7 @@
     "task_id": "T014",
     "input": "T014_hybrid_camera_inspect.json",
     "output": "task_T014.src",
-    "lines": 139,
+    "lines": 160,
     "feasible": true,
     "problems": [],
     "substituted": [
@@ -493,7 +493,7 @@
     "task_id": "T015",
     "input": "T015_laser_marking_fenced.json",
     "output": "task_T015.src",
-    "lines": 141,
+    "lines": 164,
     "feasible": true,
     "problems": [],
     "substituted": [

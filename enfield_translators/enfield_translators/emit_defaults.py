@@ -61,12 +61,12 @@ KRL_VEL_AXIS_MIN_PCT: Final = 1
 KRL_ACC_CP_MAX_M_S2: Final = 2.0
 """Upper bound for $ACC.CP in m/s2."""
 
-KRL_INERTIA_KG_M2: Final = 0.01
-"""Moment of inertia written to $LOAD.J, assumed because the Task IR has none."""
-
-KRL_ESTOP_INPUT: Final = 1
 KRL_ESTOP_PRIORITY: Final = 10
-"""Digital input of the E-Stop signal and the priority of its interrupt."""
+KRL_STOPM_PRIORITY: Final = 3
+"""Interrupt of the stop input, and the one KUKA reserves for IR_STOPM."""
+
+KRL_HOLDING_TOOLS: Final = ("gripper", "suction")
+"""Tools that keep their outputs in a stop, because they would drop the part."""
 
 KRL_NAME_MAX_LENGTH: Final = 24
 """Longest program and file name on a KR C controller."""

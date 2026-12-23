@@ -14,11 +14,20 @@
     {
       "id": "T103",
       "source": "T003_palletize_hybrid.json",
-      "scale": [0.7, 0.7, 1.0],
+      "scale": [0.7, 0.7, 0.8],
       "shift_mm": [0.0, 0.0, 0.0],
       "payload_kg": 2.5,
       "mass_min_kg": 1.5,
-      "note": "Cell reduced to 70 % in x and y. Payload reduced from 4.5 kg."
+      "note": "Cell reduced to 70 % in x and y and 80 % in z. Payload reduced from 4.5 kg."
+    },
+    {
+      "id": "T104",
+      "source": "T004_multi_wp_obstacle_collab.json",
+      "scale": [0.85, 0.85, 0.85],
+      "shift_mm": [0.0, 0.0, 0.0],
+      "payload_kg": 1.5,
+      "mass_min_kg": 1.0,
+      "note": "Cell reduced to 85 %, which keeps the tool clear of the forearm."
     },
     {
       "id": "T106",
@@ -41,17 +50,17 @@
     {
       "id": "T108",
       "source": "T008_heavy_depal_fenced.json",
-      "scale": [0.7, 0.7, 0.8],
+      "scale": [0.7, 0.7, 0.7],
       "shift_mm": [0.0, 0.0, 0.0],
       "payload_kg": 2.5,
       "mass_min_kg": 2.0,
-      "note": "Cell reduced to 70 % in x and y and 80 % in z. Payload reduced from 5.0 kg, the UR5e maximum, to 2.5 kg."
+      "note": "Cell reduced to 70 %. Payload reduced from 5.0 kg, the UR5e maximum, to 2.5 kg."
     },
     {
       "id": "T109",
       "source": "T009_laser_scan_fenced.json",
       "scale": [1.0, 1.0, 1.0],
-      "shift_mm": [-75.0, 0.0, 0.0],
+      "shift_mm": [-55.0, 0.0, 0.0],
       "payload_kg": 0.5,
       "mass_min_kg": 0.2,
       "note": "Scan table moved closer. The scanned area is unchanged."

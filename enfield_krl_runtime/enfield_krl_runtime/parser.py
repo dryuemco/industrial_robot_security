@@ -50,13 +50,13 @@ _TOKEN = re.compile(
 _BASE_TYPES = {"INT", "REAL", "BOOL", "CHAR"}
 _UNSUPPORTED = {
     "ANIN", "ANOUT", "B_AND", "B_EXOR", "B_NOT", "B_OR", "CIRC_REL", "DEFDAT", "DEFFCT", "ENUM", "EXT",
-    "EXTFCT", "GOTO", "IMPORT", "LIN_REL", "PTP_REL", "PULSE", "RESUME", "SCIRC", "SIGNAL", "SLIN", "SPLINE",
+    "EXTFCT", "GOTO", "IMPORT", "LIN_REL", "PTP_REL", "PULSE", "SCIRC", "SIGNAL", "SLIN", "SPLINE",
     "SPTP", "STRUC", "TRIGGER",
 }
 _KEYWORDS = _BASE_TYPES | _UNSUPPORTED | {
     "AND", "BRAKE", "CASE", "CIRC", "CONTINUE", "C_DIS", "C_ORI", "C_PTP", "C_VEL", "DECL", "DEF", "DEFAULT",
     "DO", "ELSE", "END", "ENDFOR", "ENDIF", "ENDLOOP", "ENDSWITCH", "ENDWHILE", "EXIT", "EXOR", "FALSE", "FOR",
-    "GLOBAL", "HALT", "IF", "INTERRUPT", "LIN", "LOOP", "NOT", "OR", "PTP", "REPEAT", "RETURN", "SWITCH",
+    "GLOBAL", "HALT", "IF", "INTERRUPT", "LIN", "LOOP", "NOT", "OR", "PTP", "REPEAT", "RESUME", "RETURN", "SWITCH",
     "THEN", "TO", "TRUE", "UNTIL", "WAIT", "WHEN", "WHILE",
 }
 _APPROXIMATION = ("C_DIS", "C_PTP", "C_VEL", "C_ORI")
@@ -250,7 +250,7 @@ class _Parser:
         }
         if token.kind == "KEYWORD" and token.text in handlers:
             return handlers[token.text]()
-        if self._take("HALT", "RETURN", "EXIT", "CONTINUE"):
+        if self._take("HALT", "RETURN", "RESUME", "EXIT", "CONTINUE"):
             self._eol()
             return Simple(token.line, token.text)
         if token.kind != "NAME":
