@@ -18,6 +18,8 @@ from enfield_translators.krl_translator import IRToKRLTranslator
 KR3 = "kuka_kr3_r540"
 TASKS_DIR = Path(__file__).resolve().parents[2] / "enfield_tasks" / "ir" / "tasks"
 GENERATED_DIR = Path(__file__).resolve().parents[1] / "generated" / "krl"
+KR3_TASK_FILES = sorted((TASKS_DIR.parent / "tasks_kr3").glob("T*.json"))
+KR3_GENERATED_DIR = GENERATED_DIR.parent / "krl_kr3"
 TASK_IDS = [f"T{i:03d}" for i in range(1, 16)]
 DOWN = {"qx": 0.0, "qy": 1.0, "qz": 0.0, "qw": 0.0}
 TOOL_MM = 120.0
@@ -202,3 +204,13 @@ def test_ready_pose_is_the_default_and_is_marked():
 def test_generated_files_are_up_to_date(task_id):
     path = GENERATED_DIR / f"task_{task_id}.src"
     assert path.read_text(encoding="utf-8") == _translate(_load(task_id))
+
+
+@pytest.mark.parametrize("path", KR3_TASK_FILES, ids=lambda p: p.stem)
+def test_kr3_tasks_run_without_substitution_and_are_up_to_date(path):
+    task = json.loads(path.read_text(encoding="utf-8"))
+    code = _translate(task)
+    assert "NOT EXECUTABLE" not in code
+    assert "SUBSTITUTED" not in code
+    generated = KR3_GENERATED_DIR / f"task_{task['task']['id']}.src"
+    assert generated.read_text(encoding="utf-8") == code

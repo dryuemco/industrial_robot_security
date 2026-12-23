@@ -151,7 +151,13 @@ All units are explicit and consistent:
 | inspection | T005 | T009 | T014 |
 | custom | — | T015 | T010 |
 
-## Test Structure (169 tests)
+## KR 3 Tasks (7)
+
+Counterparts of T002, T003, T006, T007, T008, T009 and T011 for the KUKA KR 3 R540 are in
+[`ir/tasks_kr3/`](ir/tasks_kr3/README.md). They are not part of the preregistered experiments.
+`test/test_kr3_tasks.py` checks them (40 tests).
+
+## Test Structure of the Baselines (169 tests)
 
 The test file uses **dynamic glob** — no task IDs are hardcoded. Adding T016 requires zero
 changes to any test file.

@@ -88,7 +88,8 @@ jobs:
         run: |
           cd $GITHUB_WORKSPACE
           PYTHONPATH=enfield_core:enfield_tasks python3 -m pytest \
-            enfield_tasks/test/test_schema_validation.py -v \
+            enfield_tasks/test/test_schema_validation.py \
+            enfield_tasks/test/test_kr3_tasks.py -v \
             --tb=short
 
   # ---------------------------------------------------------------------------
