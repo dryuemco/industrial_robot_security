@@ -1,0 +1,69 @@
+{
+  "robot": "kuka_kr3_r540",
+  "adapter": "enfield_robots_kuka_kr3",
+  "tasks": [
+    {
+      "id": "T102",
+      "source": "T002_linear_weld_fenced.json",
+      "scale": [1.0, 1.0, 1.0],
+      "shift_mm": [-100.0, -150.0, 0.0],
+      "payload_kg": 3.0,
+      "mass_min_kg": 2.0,
+      "note": "Weld table moved closer and centred in front of the robot. The 300 mm seam is unchanged."
+    },
+    {
+      "id": "T103",
+      "source": "T003_palletize_hybrid.json",
+      "scale": [0.7, 0.7, 1.0],
+      "shift_mm": [0.0, 0.0, 0.0],
+      "payload_kg": 2.5,
+      "mass_min_kg": 1.5,
+      "note": "Cell reduced to 70 % in x and y. Payload reduced from 4.5 kg."
+    },
+    {
+      "id": "T106",
+      "source": "T006_bin_pick_suction_fenced.json",
+      "scale": [0.8, 0.8, 1.0],
+      "shift_mm": [0.0, 0.0, 0.0],
+      "payload_kg": 2.0,
+      "mass_min_kg": 1.5,
+      "note": "Cell reduced to 80 % in x and y."
+    },
+    {
+      "id": "T107",
+      "source": "T007_curved_weld_hybrid.json",
+      "scale": [1.0, 1.0, 1.0],
+      "shift_mm": [-150.0, -100.0, 0.0],
+      "payload_kg": 2.5,
+      "mass_min_kg": 1.5,
+      "note": "Weld fixture moved closer. The seam is unchanged. Payload reduced from 3.5 kg."
+    },
+    {
+      "id": "T108",
+      "source": "T008_heavy_depal_fenced.json",
+      "scale": [0.7, 0.7, 0.8],
+      "shift_mm": [0.0, 0.0, 0.0],
+      "payload_kg": 2.5,
+      "mass_min_kg": 2.0,
+      "note": "Cell reduced to 70 % in x and y and 80 % in z. Payload reduced from 5.0 kg, the UR5e maximum, to 2.5 kg."
+    },
+    {
+      "id": "T109",
+      "source": "T009_laser_scan_fenced.json",
+      "scale": [1.0, 1.0, 1.0],
+      "shift_mm": [-75.0, 0.0, 0.0],
+      "payload_kg": 0.5,
+      "mass_min_kg": 0.2,
+      "note": "Scan table moved closer. The scanned area is unchanged."
+    },
+    {
+      "id": "T111",
+      "source": "T011_dual_zone_pick_hybrid.json",
+      "scale": [0.8, 0.8, 1.0],
+      "shift_mm": [0.0, 0.0, 0.0],
+      "payload_kg": 1.2,
+      "mass_min_kg": 0.8,
+      "note": "Cell reduced to 80 % in x and y."
+    }
+  ]
+}

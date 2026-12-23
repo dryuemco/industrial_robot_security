@@ -1,0 +1,65 @@
+[
+  {
+    "task_id": "T102",
+    "input": "T102_linear_weld_fenced.json",
+    "output": "task_T102.src",
+    "lines": 128,
+    "feasible": true,
+    "problems": [],
+    "substituted": []
+  },
+  {
+    "task_id": "T103",
+    "input": "T103_palletize_hybrid.json",
+    "output": "task_T103.src",
+    "lines": 127,
+    "feasible": true,
+    "problems": [],
+    "substituted": []
+  },
+  {
+    "task_id": "T106",
+    "input": "T106_bin_pick_suction_fenced.json",
+    "output": "task_T106.src",
+    "lines": 124,
+    "feasible": true,
+    "problems": [],
+    "substituted": []
+  },
+  {
+    "task_id": "T107",
+    "input": "T107_curved_weld_hybrid.json",
+    "output": "task_T107.src",
+    "lines": 134,
+    "feasible": true,
+    "problems": [],
+    "substituted": []
+  },
+  {
+    "task_id": "T108",
+    "input": "T108_heavy_depal_fenced.json",
+    "output": "task_T108.src",
+    "lines": 124,
+    "feasible": true,
+    "problems": [],
+    "substituted": []
+  },
+  {
+    "task_id": "T109",
+    "input": "T109_laser_scan_fenced.json",
+    "output": "task_T109.src",
+    "lines": 150,
+    "feasible": true,
+    "problems": [],
+    "substituted": []
+  },
+  {
+    "task_id": "T111",
+    "input": "T111_dual_zone_pick_hybrid.json",
+    "output": "task_T111.src",
+    "lines": 124,
+    "feasible": true,
+    "problems": [],
+    "substituted": []
+  }
+]

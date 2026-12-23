@@ -13,6 +13,7 @@ setup(
         ('share/' + package_name, ['package.xml']),
         ('share/' + package_name + '/ir/schema', glob('ir/schema/*.json')),
         ('share/' + package_name + '/ir/tasks', glob('ir/tasks/*.json')),
+        ('share/' + package_name + '/ir/tasks_kr3', glob('ir/tasks_kr3/*.json')),
     ],
     install_requires=['setuptools', 'jsonschema', 'pyyaml'],
     zip_safe=True,

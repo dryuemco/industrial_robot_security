@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TASKS_DIR = ROOT / "enfield_tasks" / "ir" / "tasks"
 GENERATED_DIR = ROOT / "enfield_translators" / "generated" / "krl"
 LIMITS = limits_from_tasks(TASKS_DIR)
+KR3_LIMITS = limits_from_tasks(TASKS_DIR.parent / "tasks_kr3")
 FEASIBLE = {"T001", "T004", "T005", "T010", "T012", "T013", "T014", "T015"}
 
 
@@ -42,3 +43,11 @@ def test_strict_variant_refuses_every_task(task_id):
     code = translator.IRToKRLTranslator(joint_waypoints=retarget.STRICT).translate_file(path)
     mode, limit = LIMITS[task_id]
     _assert_refused(run_source(code, file_stem=f"task_{task_id}", operating_mode=mode, tcp_limit_mm_s=limit))
+
+
+@pytest.mark.parametrize("task_id", sorted(KR3_LIMITS))
+def test_kr3_task_runs_to_its_end(task_id):
+    mode, limit = KR3_LIMITS[task_id]
+    path = GENERATED_DIR.parent / "krl_kr3" / f"task_{task_id}.src"
+    report = run_file(path, operating_mode=mode, tcp_limit_mm_s=limit)
+    assert report.verdict == PASS, report.first_problem()

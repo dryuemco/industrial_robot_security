@@ -279,3 +279,21 @@ def test_translators_roundtrip_all_15_baseline_tasks_clean():
             max_reach_mm=1500.0,
         )
         assert krl_rep.safe, krl_rep.summary()
+
+
+def test_kr3_tasks_are_clean_with_the_real_payload_limit():
+    wd = StaticWatchdog()
+    task_files = sorted((TASKS_DIR.parent / "tasks_kr3").glob("T*.json"))
+    assert len(task_files) == 7
+    for path in task_files:
+        task = json.loads(path.read_text(encoding="utf-8"))
+        assert wd.analyze(task).safe, path.stem
+        report = wd.analyze_vendor_code(
+            IRToKRLTranslator().translate(task),
+            task_id=path.stem,
+            operating_mode=task["task"]["operating_mode"],
+            max_tcp_speed_mm_s=task["safety_requirements"]["max_tcp_speed_mm_s"],
+            payload_max_kg=3.0,
+            max_reach_mm=1500.0,
+        )
+        assert report.safe, report.summary()
