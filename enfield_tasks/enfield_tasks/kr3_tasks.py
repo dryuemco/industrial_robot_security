@@ -3,8 +3,8 @@
 Derive the KR 3 tasks (ir/tasks_kr3) from the baseline tasks (ir/tasks).
 
 Seven baseline tasks are beyond the reach or payload of the KUKA KR 3 R540, and in T004
-the tool comes too close to the forearm. Their KR 3 counterparts keep the process, the order of the steps, speeds, operating mode and safety
-rules. Everything with a position goes through one map per task, p' = scale * p + shift,
+the tool comes too close to the forearm. Their KR 3 counterparts keep the process, the
+order of the steps, speeds, operating mode and safety rules. Everything with a position goes through one map per task, p' = scale * p + shift,
 so that waypoints, frames, zones and safeguarded space stay consistent. The payload, the
 joint waypoints and the robot are replaced. ir/tasks_kr3/derivation.json holds all values.
 
@@ -124,7 +124,7 @@ def _move_cell(task: dict[str, Any], cell: _Map) -> None:
     for command in task["motion_sequence"]:
         if "target_pose" in command:
             if command.get("frame_id", BASE_FRAME) != BASE_FRAME:
-                raise ValueError(f"seq {command['seq']}: only targets in {BASE_FRAME} can be moved")
+                raise ValueError(f"seq {command['seq']}: only {BASE_FRAME} targets can be moved")
             cell.point(command["target_pose"]["position"])
 
 
@@ -146,7 +146,7 @@ def _base_angle_to_work(task: dict[str, Any], robot: str) -> float:
     pose = pose_from_ir(first["target_pose"]["position"], first["target_pose"].get("orientation"))
     solution = ik(robot, pose, get_robot(robot).ready_rad, tool_from_task(task))
     if not solution:
-        raise ValueError(f"{task['task']['id']}: first waypoint is out of reach: {solution.detail}")
+        raise ValueError(f"{task['task']['id']}: first waypoint out of reach: {solution.detail}")
     return solution.q_rad[0]
 
 

@@ -115,7 +115,11 @@ def _box(frame: Frame, low: Sequence[float], high: Sequence[float]) -> Box:
     offset = mat_vec(rotation, local)
     axes = tuple(tuple(row[i] for row in rotation) for i in range(3))
     centre = tuple(o + d for o, d in zip(origin, offset))
-    return Box(centre, axes, tuple((b - a) / 2.0 for a, b in zip(low, high)))  # type: ignore[arg-type]
+    return Box(
+        centre,  # type: ignore[arg-type]
+        axes,  # type: ignore[arg-type]
+        tuple((b - a) / 2.0 for a, b in zip(low, high)),  # type: ignore[arg-type]
+    )
 
 
 def body_boxes(robot: str | RobotKinematics, q_rad: Sequence[float], tool: Pose) -> dict[str, Box]:
