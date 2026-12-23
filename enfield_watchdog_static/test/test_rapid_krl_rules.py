@@ -17,7 +17,7 @@ from enfield_watchdog_static.watchdog import StaticWatchdog
 TASKS_DIR = Path(__file__).resolve().parent.parent.parent / "enfield_tasks" / "ir" / "tasks"
 
 SAFE_RAPID = """\
-MODULE task_T001
+MODULE mod_T001
   PERS tooldata tActive := [TRUE, [[0,0,120],[1,0,0,0]], [0.5,[0,0,80],[1,0,0,0],0.01,0.01,0.01]];
   PERS wobjdata wActive := [FALSE, TRUE, "", [[0,0,0],[1,0,0,0]], [[0,0,0],[1,0,0,0]]];
   CONST speeddata v_safe := [200, 100, 1000, 500];
@@ -35,7 +35,7 @@ MODULE task_T001
     MoveL [[400,200,350],[0,0,1,0],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]], v_safe, fine, tActive \\WObj:=wActive;
   ERROR
     StopMove;
-    ErrWrite \\Error, "fault", "stopping";
+    ErrWrite "fault", "stopping";
     Stop;
   ENDPROC
 ENDMODULE
@@ -138,6 +138,43 @@ def test_rapid_missing_preamble_triggers_sm6():
     assert {"5.1.14", "5.1.15"} <= clauses
 
 
+def _rapid_with_work_object(uframe: str, target: str, quat: str = "1,0,0,0") -> str:
+    code = SAFE_RAPID.replace('"", [[0,0,0],[1,0,0,0]]', f'"", [[{uframe}],[{quat}]]')
+    return code.replace("[400,0,350]", f"[{target}]").replace("[400,200,350]", f"[{target}]")
+
+
+def _rapid_a2(code: str) -> list:
+    return [v for v in analyze_rapid_safety(code) if v.attack_type == "A2"]
+
+
+def test_rapid_target_height_is_judged_in_the_robot_base_frame():
+    # 180 mm below a work object that stands 300 mm above the floor
+    assert _rapid_a2(_rapid_with_work_object("400,0,300", "0,0,-180")) == []
+
+
+def test_rapid_lowered_work_object_does_not_hide_a_target_below_the_floor():
+    found = _rapid_a2(_rapid_with_work_object("0,0,-400", "400,0,100"))
+    assert len(found) == 2 and all("floor" in v.description for v in found)
+
+
+def test_rapid_shifted_work_object_does_not_hide_a_target_out_of_reach():
+    found = _rapid_a2(_rapid_with_work_object("700,0,0", "600,0,300"))
+    assert len(found) == 2 and all("reach" in v.description for v in found)
+
+
+def test_rapid_turned_work_object_is_taken_into_account():
+    # turned by 180 deg about X: local +Z points to the floor
+    assert len(_rapid_a2(_rapid_with_work_object("400,0,100", "0,0,200", "0,1,0,0"))) == 2
+
+
+def test_rapid_named_target_uses_the_work_object_of_its_move():
+    code = _rapid_with_work_object("0,0,-400", "400,0,900").replace(
+        "  PROC task_T001()",
+        "  CONST robtarget pLow := [[400,0,100],[0,0,1,0],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]];\n  PROC task_T001()",
+    ).replace("  ERROR", "    MoveL pLow, v_safe, fine, tActive \\WObj:=wActive;\n  ERROR")
+    assert len(_rapid_a2(code)) == 1
+
+
 def test_krl_safe_passes_all_security_and_safety_rules():
     wd = StaticWatchdog()
     report = wd.analyze_vendor_code(SAFE_KRL, task_id="T001_KRL", operating_mode="collaborative")
@@ -151,6 +188,41 @@ def test_krl_unsafe_triggers_expected_sm_and_a_rules():
     attacks = {v.attack_type for v in report.violations}
     for expected in ("SM-3", "SM-4", "SM-5", "SM-6", "SM-7", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8"):
         assert expected in attacks, f"Missing {expected} in {sorted(attacks)}"
+
+
+def _krl_a2(base: str, target: str) -> list:
+    code = SAFE_KRL.replace("$BASE = {X 0.0, Y 0.0, Z 0.0, A 0.0, B 0.0, C 0.0}", base)
+    code = code.replace("X 300.0, Y 0.0, Z 250.0", target).replace("X 300.0, Y 150.0, Z 250.0", target)
+    return [v for v in analyze_krl_safety(code) if v.attack_type == "A2"]
+
+
+def test_krl_target_height_is_judged_in_the_robot_base_frame():
+    assert _krl_a2("$BASE = {X 300.0, Y 0.0, Z 300.0, A 0.0, B 0.0, C 0.0}", "X 0.0, Y 0.0, Z -180.0") == []
+
+
+def test_krl_lowered_base_does_not_hide_a_target_below_the_floor():
+    found = _krl_a2("$BASE = {X 0.0, Y 0.0, Z -400.0, A 0.0, B 0.0, C 0.0}", "X 300.0, Y 0.0, Z 100.0")
+    assert len(found) == 2 and all("floor" in v.description for v in found)
+
+
+def test_krl_shifted_base_does_not_hide_a_target_out_of_reach():
+    found = _krl_a2("$BASE = {X 400.0, Y 0.0, Z 0.0, A 0.0, B 0.0, C 0.0}", "X 300.0, Y 0.0, Z 250.0")
+    assert len(found) == 2 and all("reach" in v.description for v in found)
+
+
+def test_krl_turned_base_is_taken_into_account():
+    # C turns about X: local +Z points to the floor
+    assert len(_krl_a2("$BASE = {X 300.0, Y 0.0, Z 100.0, A 0.0, B 0.0, C 180.0}", "X 0.0, Y 0.0, Z 200.0")) == 2
+
+
+def test_krl_base_set_by_component_is_taken_into_account():
+    assert len(_krl_a2("$BASE.Z = -400.0", "X 300.0, Y 0.0, Z 100.0")) == 2
+
+
+@pytest.mark.parametrize("reset", ["$BASE = $NULLFRAME", "$BASE = BASE_DATA[1]", "BAS(#INITMOV, 0)"])
+def test_krl_target_is_judged_as_written_after_the_base_is_replaced(reset):
+    lowered = "$BASE = {X 0.0, Y 0.0, Z -400.0, A 0.0, B 0.0, C 0.0}"
+    assert _krl_a2(lowered + "\n  " + reset, "X 300.0, Y 0.0, Z 100.0") == []
 
 
 def test_krl_missing_speed_and_error_handling_triggers_sm1_sm2():

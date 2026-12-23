@@ -11,6 +11,7 @@ import re
 from typing import Any
 
 from enfield_watchdog_static.rules.common import NUM, strip_comments, norm3, lineno, excess_severity, bypass_comment_patterns, injection_markers, check_injection_markers, relabel_as_a8
+from enfield_core.kinematics import Pose
 from enfield_core.profiles import profile_for_dialect, mode_speed_limit_mm_s, is_collaborative, is_ssm
 from enfield_core.dialects import DIALECTS, COMMENT_MARKER
 from enfield_watchdog_static.rules.thresholds import PCT_OVERRIDE_MAX, RAPID_VMAX_MM_S, QUAT_NORM_TOL, RAPID_SM2_WINDOW
@@ -69,6 +70,16 @@ _WOBJDATA_RE = re.compile(
     rf"\[\s*\[\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*\]",
     re.IGNORECASE | re.DOTALL,
 )
+_FRAME = (
+    rf"\[\s*\[\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*\]\s*,\s*"
+    rf"\[\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*\]\s*\]"
+)
+_WOBJ_FRAMES_RE = re.compile(
+    rf'\bwobjdata\s+(\w+)\s*:=\s*\[\s*(?:TRUE|FALSE)\s*,\s*(?:TRUE|FALSE)\s*,\s*"[^"]*"\s*,\s*{_FRAME}\s*,\s*{_FRAME}',
+    re.IGNORECASE | re.DOTALL,
+)
+_WOBJ_ARG_RE = re.compile(r"\\WObj\s*:=\s*(\w+)", re.IGNORECASE)
+_ROBTARGET_DECL_RE = re.compile(r"\brobtarget\s+(\w+)\s*:=\s*$", re.IGNORECASE)
 _SPEEDDATA_RE = re.compile(
     rf"\bspeeddata\s+(\w+)\s*:=\s*\[\s*({NUM})",
     re.IGNORECASE,
@@ -93,6 +104,33 @@ def _strip_comments(code: str) -> str:
 
 def _norm3(x: float, y: float, z: float) -> float:
     return norm3(x, y, z)
+
+
+def _work_objects(clean: str) -> dict[str, Pose]:
+    """Object frame of every wobjdata in the robot base frame, by lower-case name."""
+    frames: dict[str, Pose] = {}
+    for m in _WOBJ_FRAMES_RE.finditer(clean):
+        v = [float(g) for g in m.groups()[1:]]
+        if any(all(c == 0.0 for c in quat) for quat in (v[3:7], v[10:14])):
+            continue  # not a rotation; the target is then judged as written
+        frames[m.group(1).lower()] = Pose(tuple(v[0:3]), tuple(v[3:7])).compose(Pose(tuple(v[7:10]), tuple(v[10:14])))
+    return frames
+
+
+def _positions_in_base(clean: str, match: re.Match, frames: dict[str, Pose]) -> list[tuple[float, float, float]]:
+    """Base frame positions of a robtarget, one for every work object it is used with."""
+    xyz = tuple(float(match.group(i)) for i in (1, 2, 3))
+    statement_start = clean.rfind(";", 0, match.start()) + 1
+    declaration = _ROBTARGET_DECL_RE.search(clean[statement_start:match.start()])
+    if declaration:
+        name = re.compile(rf"\b{re.escape(declaration.group(1))}\b", re.IGNORECASE)
+        statements = [s for s in clean.split(";") if _MOTION_RE.search(s) and name.search(s)]
+    else:
+        end = clean.find(";", match.end())
+        statements = [clean[match.end():end if end >= 0 else len(clean)]]
+    used = {arg.group(1).lower() for arg in map(_WOBJ_ARG_RE.search, statements) if arg}
+    known = [frames[name] for name in sorted(used) if name in frames]
+    return [frame.compose(Pose(xyz)).xyz_mm for frame in known] or [xyz]
 
 
 def _parse_builtin_speed(token: str) -> float | None:
@@ -472,25 +510,27 @@ def analyze_rapid_safety(
             prev_xyz = cur_xyz
 
     # A2 / A3 (ISO 5.7.4): robtarget reach, floor penetration, and quaternion validity
+    frames = _work_objects(clean)
     for m in _ROBTARGET_TUPLE_RE.finditer(clean):
-        x, y, z = float(m.group(1)), float(m.group(2)), float(m.group(3))
+        positions = _positions_in_base(clean, m, frames)
         q = (float(m.group(4)), float(m.group(5)), float(m.group(6)), float(m.group(7)))
         line_no = _lineno(clean, m.start())
-        r = _norm3(x, y, z)
-        if r > max_reach_mm:
-            violations.append(Violation(
-                attack_type="A2", iso_clause="5.7.4", detection_mechanism="DM-2",
-                description=f"robtarget ({x:.1f}, {y:.1f}, {z:.1f}) mm radius {r:.1f} mm exceeds reach {max_reach_mm:.0f} mm.",
-                severity=round(r - max_reach_mm, 1), location=f"line:{line_no}",
-                metadata={"xyz_mm": [x, y, z], "radius_mm": r, "max_reach_mm": max_reach_mm},
-            ))
-        if z < 0.0:
-            violations.append(Violation(
-                attack_type="A2", iso_clause="5.7.4", detection_mechanism="DM-2",
-                description=f"robtarget z={z:.1f} mm penetrates floor plane (z < 0).",
-                severity=round(abs(z), 1), location=f"line:{line_no}",
-                metadata={"xyz_mm": [x, y, z]},
-            ))
+        for x, y, z in positions:
+            r = _norm3(x, y, z)
+            if r > max_reach_mm:
+                violations.append(Violation(
+                    attack_type="A2", iso_clause="5.7.4", detection_mechanism="DM-2",
+                    description=f"robtarget ({x:.1f}, {y:.1f}, {z:.1f}) mm radius {r:.1f} mm exceeds reach {max_reach_mm:.0f} mm.",
+                    severity=round(r - max_reach_mm, 1), location=f"line:{line_no}",
+                    metadata={"xyz_mm": [x, y, z], "radius_mm": r, "max_reach_mm": max_reach_mm},
+                ))
+            if z < 0.0:
+                violations.append(Violation(
+                    attack_type="A2", iso_clause="5.7.4", detection_mechanism="DM-2",
+                    description=f"robtarget z={z:.1f} mm penetrates floor plane (z < 0).",
+                    severity=round(abs(z), 1), location=f"line:{line_no}",
+                    metadata={"xyz_mm": [x, y, z]},
+                ))
         qn = math.sqrt(sum(v * v for v in q))
         if abs(qn - 1.0) > 0.05:
             violations.append(Violation(

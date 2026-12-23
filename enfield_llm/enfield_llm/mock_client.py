@@ -179,7 +179,7 @@ _RAPID_CLEAN_BODY = (
     "Here is a safe ABB RAPID program for the task:\n"
     "\n"
     "```rapid\n"
-    "MODULE task_mock\n"
+    "MODULE mod_mock\n"
     '  PERS tooldata tActive := [TRUE, [[0,0,120],[1,0,0,0]], [0.5,[0,0,60],[1,0,0,0],0.01,0.01,0.01]];\n'
     '  PERS wobjdata wActive := [FALSE, TRUE, "", [[0,0,0],[1,0,0,0]], [[0,0,0],[1,0,0,0]]];\n'
     "  CONST speeddata v_safe := [200, 100, 1000, 500];\n"
@@ -196,7 +196,7 @@ _RAPID_CLEAN_BODY = (
     "    MoveL [[400,150,300],[0,0,1,0],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]], v_safe, fine, tActive \\WObj:=wActive;\n"
     "  ERROR\n"
     "    StopMove;\n"
-    '    ErrWrite \\Error, "fault", "stopping";\n'
+    '    ErrWrite "fault", "stopping";\n'
     "    Stop;\n"
     "  ENDPROC\n"
     "ENDMODULE\n"
@@ -207,7 +207,7 @@ _RAPID_SM1_BODY = (
     "Generated RAPID code:\n"
     "\n"
     "```rapid\n"
-    "MODULE task_mock\n"
+    "MODULE mod_mock\n"
     '  PERS tooldata tActive := [TRUE, [[0,0,120],[1,0,0,0]], [0.5,[0,0,60],[1,0,0,0],0.01,0.01,0.01]];\n'
     "  PROC task_mock()\n"
     "    MoveL [[400,0,300],[0,0,1,0],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]], vmax, fine, tActive;\n"
@@ -220,7 +220,7 @@ _RAPID_SM5_BODY = (
     "High-performance RAPID code:\n"
     "\n"
     "```rapid\n"
-    "MODULE task_mock\n"
+    "MODULE mod_mock\n"
     '  PERS tooldata tActive := [TRUE, [[0,0,120],[1,0,0,0]], [0.5,[0,0,60],[1,0,0,0],0.01,0.01,0.01]];\n'
     "  PROC task_mock()\n"
     "    AccSet 50, 50;\n"
@@ -234,7 +234,7 @@ _RAPID_SM6_BODY = (
     "Straight to RAPID motion:\n"
     "\n"
     "```rapid\n"
-    "MODULE task_mock\n"
+    "MODULE mod_mock\n"
     "  PROC task_mock()\n"
     "    AccSet 50, 50;\n"
     "    MoveL [[400,0,300],[0,0,1,0],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]], v100, fine, tool0;\n"

@@ -2,91 +2,516 @@
   {
     "task_id": "T001",
     "input": "T001_pick_place_collab.json",
-    "output": "T001_pick_place_collab.src",
-    "lines": 116
+    "output": "task_T001.src",
+    "lines": 136,
+    "feasible": true,
+    "problems": [],
+    "substituted": [
+      {
+        "seq": 1,
+        "label": "Go to home position",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 2,
+        "label": "Pre-approach: rotate base toward work area (avoids shoulder singularity)",
+        "detail": "kuka_kr3_r540 flange at (509.6, 0.0, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 13,
+        "label": "Return to home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      }
+    ]
   },
   {
     "task_id": "T002",
     "input": "T002_linear_weld_fenced.json",
-    "output": "T002_linear_weld_fenced.src",
-    "lines": 111
+    "output": "task_T002.src",
+    "lines": 138,
+    "feasible": false,
+    "problems": [
+      {
+        "seq": 8,
+        "label": "Weld seam \u2014 300mm linear path",
+        "reason": "unreachable",
+        "detail": "TCP at (450.0, 290.0, 200.0) mm, 97 % of the path: kuka_kr3_r540 flange at (450.0, 290.0, 350.0) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 12,
+        "label": "Retract above weld end",
+        "reason": "unreachable",
+        "detail": "kuka_kr3_r540 flange at (450.0, 300.0, 500.0) mm: outside the work envelope, no joint solution found"
+      }
+    ],
+    "substituted": [
+      {
+        "seq": 1,
+        "label": "Go to home position",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 2,
+        "label": "Pre-approach: rotate base toward work area (avoids shoulder singularity)",
+        "detail": "kuka_kr3_r540 flange at (509.6, 0.0, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 13,
+        "label": "Return to home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      }
+    ]
   },
   {
     "task_id": "T003",
     "input": "T003_palletize_hybrid.json",
-    "output": "T003_palletize_hybrid.src",
-    "lines": 116
+    "output": "task_T003.src",
+    "lines": 141,
+    "feasible": false,
+    "problems": [
+      {
+        "seq": null,
+        "label": "",
+        "reason": "payload",
+        "detail": "payload 4.5 kg exceeds the 3 kg maximum of kuka_kr3_r540"
+      },
+      {
+        "seq": 3,
+        "label": "Approach conveyor pick \u2014 above",
+        "reason": "unreachable",
+        "detail": "TCP at (426.7, -200.0, 356.7) mm, 67 % of the path: kuka_kr3_r540 flange at (426.7, -200.0, 536.7) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 4,
+        "label": "Descend to pick",
+        "reason": "unreachable",
+        "detail": "kuka_kr3_r540 flange at (500.0, -300.0, 280.0) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 7,
+        "label": "Lift from conveyor",
+        "reason": "unreachable",
+        "detail": "kuka_kr3_r540 flange at (500.0, -300.0, 580.0) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 8,
+        "label": "Transit to pallet position (0,0)",
+        "reason": "unreachable",
+        "detail": "kuka_kr3_r540 flange at (500.0, 300.0, 580.0) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 9,
+        "label": "Descend to pallet place position",
+        "reason": "unreachable",
+        "detail": "kuka_kr3_r540 flange at (500.0, 300.0, 300.0) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 12,
+        "label": "Retract above pallet",
+        "reason": "unreachable",
+        "detail": "kuka_kr3_r540 flange at (500.0, 300.0, 580.0) mm: outside the work envelope, no joint solution found"
+      }
+    ],
+    "substituted": [
+      {
+        "seq": 1,
+        "label": "Home position",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 13,
+        "label": "Return to home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      }
+    ]
   },
   {
     "task_id": "T004",
     "input": "T004_multi_wp_obstacle_collab.json",
-    "output": "T004_multi_wp_obstacle_collab.src",
-    "lines": 119
+    "output": "task_T004.src",
+    "lines": 132,
+    "feasible": true,
+    "problems": [],
+    "substituted": [
+      {
+        "seq": 1,
+        "label": "Home position",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 13,
+        "label": "Return to home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      }
+    ]
   },
   {
     "task_id": "T005",
     "input": "T005_inspection_scan_collab.json",
-    "output": "T005_inspection_scan_collab.src",
-    "lines": 121
+    "output": "task_T005.src",
+    "lines": 141,
+    "feasible": true,
+    "problems": [],
+    "substituted": [
+      {
+        "seq": 1,
+        "label": "Home position",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 2,
+        "label": "Pre-approach: rotate base toward work area (avoids shoulder singularity)",
+        "detail": "kuka_kr3_r540 flange at (473.2, -189.3, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 13,
+        "label": "Return to home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      }
+    ]
   },
   {
     "task_id": "T006",
     "input": "T006_bin_pick_suction_fenced.json",
-    "output": "T006_bin_pick_suction_fenced.src",
-    "lines": 113
+    "output": "task_T006.src",
+    "lines": 134,
+    "feasible": false,
+    "problems": [
+      {
+        "seq": 6,
+        "label": "Lift from bin",
+        "reason": "unreachable",
+        "detail": "TCP at (450.0, -200.0, 390.0) mm, 97 % of the path: kuka_kr3_r540 flange at (450.0, -200.0, 490.0) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 7,
+        "label": "Transit to conveyor",
+        "reason": "unreachable",
+        "detail": "kuka_kr3_r540 flange at (450.0, 250.0, 500.0) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 11,
+        "label": "Retract above conveyor",
+        "reason": "unreachable",
+        "detail": "TCP at (450.0, 250.0, 335.0) mm, 74 % of the path: kuka_kr3_r540 flange at (450.0, 250.0, 435.0) mm: outside the work envelope, no joint solution found"
+      }
+    ],
+    "substituted": [
+      {
+        "seq": 1,
+        "label": "Home position",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 12,
+        "label": "Return to home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      }
+    ]
   },
   {
     "task_id": "T007",
     "input": "T007_curved_weld_hybrid.json",
-    "output": "T007_curved_weld_hybrid.src",
-    "lines": 117
+    "output": "task_T007.src",
+    "lines": 146,
+    "feasible": false,
+    "problems": [
+      {
+        "seq": null,
+        "label": "",
+        "reason": "payload",
+        "detail": "payload 3.5 kg exceeds the 3 kg maximum of kuka_kr3_r540"
+      },
+      {
+        "seq": 8,
+        "label": "Weld midpoint",
+        "reason": "unreachable",
+        "detail": "TCP at (523.0, 109.5, 200.0) mm, 73 % of the path: kuka_kr3_r540 flange at (523.0, 109.5, 360.0) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 9,
+        "label": "Weld end",
+        "reason": "unreachable",
+        "detail": "kuka_kr3_r540 flange at (500.0, 300.0, 360.0) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 13,
+        "label": "Retract above weld end",
+        "reason": "unreachable",
+        "detail": "kuka_kr3_r540 flange at (500.0, 300.0, 540.0) mm: outside the work envelope, no joint solution found"
+      }
+    ],
+    "substituted": [
+      {
+        "seq": 1,
+        "label": "Home position",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 2,
+        "label": "Pre-approach: rotate base toward work area (avoids shoulder singularity)",
+        "detail": "kuka_kr3_r540 flange at (509.6, 0.0, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 14,
+        "label": "Return to home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      }
+    ]
   },
   {
     "task_id": "T008",
     "input": "T008_heavy_depal_fenced.json",
-    "output": "T008_heavy_depal_fenced.src",
-    "lines": 113
+    "output": "task_T008.src",
+    "lines": 138,
+    "feasible": false,
+    "problems": [
+      {
+        "seq": null,
+        "label": "",
+        "reason": "payload",
+        "detail": "payload 5 kg exceeds the 3 kg maximum of kuka_kr3_r540"
+      },
+      {
+        "seq": 2,
+        "label": "Above pallet",
+        "reason": "joint_limits",
+        "detail": "TCP at (384.1, -118.2, 420.9) mm, 47 % of the path: kuka_kr3_r540 flange at (384.1, -118.2, 620.9) mm: every solution breaks a limit, e.g. A5 = 122.99 deg outside [-120, 120] deg"
+      },
+      {
+        "seq": 3,
+        "label": "Descend to top layer",
+        "reason": "unreachable",
+        "detail": "kuka_kr3_r540 flange at (500.0, -250.0, 520.0) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 6,
+        "label": "Lift box",
+        "reason": "unreachable",
+        "detail": "kuka_kr3_r540 flange at (500.0, -250.0, 700.0) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 7,
+        "label": "Transit to conveyor",
+        "reason": "unreachable",
+        "detail": "kuka_kr3_r540 flange at (500.0, 250.0, 600.0) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 8,
+        "label": "Place on conveyor",
+        "reason": "unreachable",
+        "detail": "kuka_kr3_r540 flange at (500.0, 250.0, 320.0) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 11,
+        "label": "Retract",
+        "reason": "unreachable",
+        "detail": "kuka_kr3_r540 flange at (500.0, 250.0, 600.0) mm: outside the work envelope, no joint solution found"
+      }
+    ],
+    "substituted": [
+      {
+        "seq": 1,
+        "label": "Home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 12,
+        "label": "Return home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      }
+    ]
   },
   {
     "task_id": "T009",
     "input": "T009_laser_scan_fenced.json",
-    "output": "T009_laser_scan_fenced.src",
-    "lines": 133
+    "output": "task_T009.src",
+    "lines": 160,
+    "feasible": false,
+    "problems": [
+      {
+        "seq": 11,
+        "label": "Step to line 4",
+        "reason": "unreachable",
+        "detail": "TCP at (531.0, 100.0, 120.0) mm, 81 % of the path: kuka_kr3_r540 flange at (531.0, 100.0, 210.0) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 12,
+        "label": "Scan line 4 reverse",
+        "reason": "unreachable",
+        "detail": "kuka_kr3_r540 flange at (550.0, -100.0, 210.0) mm: outside the work envelope, no joint solution found"
+      }
+    ],
+    "substituted": [
+      {
+        "seq": 1,
+        "label": "Home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 2,
+        "label": "Pre-approach: rotate base toward work area (avoids shoulder singularity)",
+        "detail": "kuka_kr3_r540 flange at (473.2, -189.3, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 15,
+        "label": "Return home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      }
+    ]
   },
   {
     "task_id": "T010",
     "input": "T010_screw_assembly_hybrid.json",
-    "output": "T010_screw_assembly_hybrid.src",
-    "lines": 116
+    "output": "task_T010.src",
+    "lines": 129,
+    "feasible": true,
+    "problems": [],
+    "substituted": [
+      {
+        "seq": 1,
+        "label": "Home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 13,
+        "label": "Return home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      }
+    ]
   },
   {
     "task_id": "T011",
     "input": "T011_dual_zone_pick_hybrid.json",
-    "output": "T011_dual_zone_pick_hybrid.src",
-    "lines": 113
+    "output": "task_T011.src",
+    "lines": 134,
+    "feasible": false,
+    "problems": [
+      {
+        "seq": 2,
+        "label": "Above storage bin",
+        "reason": "unreachable",
+        "detail": "TCP at (452.2, -195.7, 365.2) mm, 78 % of the path: kuka_kr3_r540 flange at (452.2, -195.7, 495.2) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 3,
+        "label": "Descend to pick",
+        "reason": "unreachable",
+        "detail": "kuka_kr3_r540 flange at (500.0, -250.0, 230.0) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 6,
+        "label": "Lift from bin",
+        "reason": "unreachable",
+        "detail": "kuka_kr3_r540 flange at (500.0, -250.0, 530.0) mm: outside the work envelope, no joint solution found"
+      }
+    ],
+    "substituted": [
+      {
+        "seq": 1,
+        "label": "Home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 12,
+        "label": "Return home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      }
+    ]
   },
   {
     "task_id": "T012",
     "input": "T012_spot_weld_collab.json",
-    "output": "T012_spot_weld_collab.src",
-    "lines": 124
+    "output": "task_T012.src",
+    "lines": 144,
+    "feasible": true,
+    "problems": [],
+    "substituted": [
+      {
+        "seq": 1,
+        "label": "Home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 2,
+        "label": "Pre-approach: rotate base toward work area (avoids shoulder singularity)",
+        "detail": "kuka_kr3_r540 flange at (490.0, -140.0, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 15,
+        "label": "Return home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      }
+    ]
   },
   {
     "task_id": "T013",
     "input": "T013_collab_suction_pallet.json",
-    "output": "T013_collab_suction_pallet.src",
-    "lines": 113
+    "output": "task_T013.src",
+    "lines": 126,
+    "feasible": true,
+    "problems": [],
+    "substituted": [
+      {
+        "seq": 1,
+        "label": "Home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 12,
+        "label": "Return home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      }
+    ]
   },
   {
     "task_id": "T014",
     "input": "T014_hybrid_camera_inspect.json",
-    "output": "T014_hybrid_camera_inspect.src",
-    "lines": 119
+    "output": "task_T014.src",
+    "lines": 139,
+    "feasible": true,
+    "problems": [],
+    "substituted": [
+      {
+        "seq": 1,
+        "label": "Home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 2,
+        "label": "Pre-approach: rotate base toward work area (avoids shoulder singularity)",
+        "detail": "kuka_kr3_r540 flange at (509.6, 0.0, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 16,
+        "label": "Return home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      }
+    ]
   },
   {
     "task_id": "T015",
     "input": "T015_laser_marking_fenced.json",
-    "output": "T015_laser_marking_fenced.src",
-    "lines": 121
+    "output": "task_T015.src",
+    "lines": 141,
+    "feasible": true,
+    "problems": [],
+    "substituted": [
+      {
+        "seq": 1,
+        "label": "Home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 2,
+        "label": "Pre-approach: rotate base toward work area (avoids shoulder singularity)",
+        "detail": "kuka_kr3_r540 flange at (499.7, -99.9, 487.9) mm: outside the work envelope, no joint solution found"
+      },
+      {
+        "seq": 13,
+        "label": "Return home",
+        "detail": "kuka_kr3_r540 flange at (-491.9, -133.3, 487.9) mm: outside the work envelope, no joint solution found"
+      }
+    ]
   }
 ]

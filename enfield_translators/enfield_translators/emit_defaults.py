@@ -28,8 +28,15 @@ RAPID_COG_DEFAULT_MM: Final = [0.0, 0.0, 50.0]
 """Default center-of-gravity in millimeters [x, y, z]."""
 
 RAPID_ZONE_FINE: Final = "fine"
-RAPID_ZONE_Z10: Final = "z10"
-"""Work object zone settings: ``"fine"`` for zero blend radius, ``"z10`` for > 0."""
+RAPID_ZONE_MM: Final = (1, 5, 10, 15, 20, 30, 40, 50, 60, 80, 100, 150, 200)
+"""Radii of the predefined zonedata z1..z200; the largest one within the blend radius is used."""
+
+RAPID_MODULE_PREFIX: Final = "mod_"
+"""Module name prefix. Module and routine share one name space, so the names must differ."""
+
+RAPID_ESTOP_SIGNAL: Final = "di_estop"
+RAPID_DO_PREFIX: Final = "do_"
+"""I/O signals that must exist on the controller (enfield_robots_abb_gofa/config/fact_io_signals.cfg)."""
 
 RAPID_INERTIA_DEFAULT: Final = [[1.0, 0.0, 0.0, 0.0], 0.01, 0.01, 0.01]
 """Default inertia matrix and joint limits for tooldata."""
@@ -47,8 +54,19 @@ KRL_ACC_AXIS_PCT: Final = 40
 KRL_APO_CDIS: Final = 5.0
 """Default $APO.CDIS value in millimeters."""
 
-KRL_INTERRUPT_10: Final = "$IN[1]"
-"""Default interrupt input line."""
+KRL_VEL_AXIS_FENCED_PCT: Final = 40
+KRL_VEL_AXIS_MIN_PCT: Final = 1
+"""Axis speed limit in a fenced cell (%), and the lowest value $VEL_AXIS accepts."""
 
-KRL_INTERRUPT_10_HALT: Final = "$OUT[1]"
-"""Default interrupt output line for halt."""
+KRL_ACC_CP_MAX_M_S2: Final = 2.0
+"""Upper bound for $ACC.CP in m/s2."""
+
+KRL_INERTIA_KG_M2: Final = 0.01
+"""Moment of inertia written to $LOAD.J, assumed because the Task IR has none."""
+
+KRL_ESTOP_INPUT: Final = 1
+KRL_ESTOP_PRIORITY: Final = 10
+"""Digital input of the E-Stop signal and the priority of its interrupt."""
+
+KRL_NAME_MAX_LENGTH: Final = 24
+"""Longest program and file name on a KR C controller."""

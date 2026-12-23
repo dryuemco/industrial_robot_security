@@ -54,6 +54,14 @@ class VendorTranslatorBase:
         logger.info("Wrote %s (%d lines)", out, script.count("\n"))
         return out
 
+    def output_stem(self, task: dict[str, Any], input_stem: str) -> str:
+        """File name of the generated program without extension."""
+        return input_stem
+
+    def manifest_details(self, task: dict[str, Any]) -> dict[str, Any]:
+        """Vendor-specific manifest entries of a task."""
+        return {}
+
     def batch_translate(
         self,
         tasks_dir: str | Path,
@@ -74,7 +82,7 @@ class VendorTranslatorBase:
                 task = json.loads(jf.read_text(encoding="utf-8"))
                 task_id = task.get("task", {}).get("id", jf.stem)
                 script = self.translate(task)
-                out_file = out_path / f"{jf.stem}{self.EXT}"
+                out_file = out_path / f"{self.output_stem(task, jf.stem)}{self.EXT}"
                 self._write(out_file, script)
                 manifest.append(
                     {
@@ -82,6 +90,7 @@ class VendorTranslatorBase:
                         "input": jf.name,
                         "output": out_file.name,
                         "lines": script.count("\n"),
+                        **self.manifest_details(task),
                     }
                 )
             except Exception as exc:

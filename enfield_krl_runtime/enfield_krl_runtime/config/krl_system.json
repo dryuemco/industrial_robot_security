@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "notes": {
+    "language": "KUKA Roboter GmbH, KR C1/C2/C3 Reference Guide Release 4.1 (RefGuideR4.1): names 2.1.2 and 2.2.14, operator priority 2.1.6.6, BRAKE 2.2.3, HALT 2.2.24, INTERRUPT 2.2.26 and 2.2.27, first motion and PTP 2.2.32 ff.",
+    "routines": "BAS and the Msg* routines are part of KSS 8 (bas.src and msglib.src in KRC/R1/System).",
+    "assumed": "axis_accel_deg_s2, acc_cp_max_m_s2 and the initmov values are assumptions of this simulator, not KUKA data."
+  },
+  "robot": "kuka_kr3_r540",
+  "name_max_length": 24,
+  "interrupt_priorities": [[1, 39], [81, 128]],
+  "max_interrupts": 32,
+  "max_statements": 200000,
+  "acc_cp_max_m_s2": 2.5,
+  "axis_accel_deg_s2": 2300.0,
+  "initmov": {"vel_cp_m_s": 3.0, "acc_cp_m_s2": 2.3, "axis_percent": 100, "apo_cdis_mm": 100.0},
+  "structs": {
+    "FRAME": {"X": "REAL", "Y": "REAL", "Z": "REAL", "A": "REAL", "B": "REAL", "C": "REAL"},
+    "POS": {"X": "REAL", "Y": "REAL", "Z": "REAL", "A": "REAL", "B": "REAL", "C": "REAL", "S": "INT", "T": "INT"},
+    "E6POS": {"X": "REAL", "Y": "REAL", "Z": "REAL", "A": "REAL", "B": "REAL", "C": "REAL", "S": "INT", "T": "INT", "E1": "REAL", "E2": "REAL", "E3": "REAL", "E4": "REAL", "E5": "REAL", "E6": "REAL"},
+    "AXIS": {"A1": "REAL", "A2": "REAL", "A3": "REAL", "A4": "REAL", "A5": "REAL", "A6": "REAL"},
+    "E6AXIS": {"A1": "REAL", "A2": "REAL", "A3": "REAL", "A4": "REAL", "A5": "REAL", "A6": "REAL", "E1": "REAL", "E2": "REAL", "E3": "REAL", "E4": "REAL", "E5": "REAL", "E6": "REAL"},
+    "INERTIA": {"X": "REAL", "Y": "REAL", "Z": "REAL"},
+    "LOAD": {"M": "REAL", "CM": "FRAME", "J": "INERTIA"},
+    "CP": {"CP": "REAL", "ORI1": "REAL", "ORI2": "REAL"},
+    "APO": {"CDIS": "REAL", "CPTP": "INT", "CORI": "REAL", "CVEL": "INT"}
+  },
+  "system_variables": {
+    "$VEL": {"type": "CP"},
+    "$ACC": {"type": "CP"},
+    "$APO": {"type": "APO"},
+    "$VEL_AXIS": {"type": "INT", "size": 12, "range": [1, 100]},
+    "$ACC_AXIS": {"type": "INT", "size": 12, "range": [1, 100]},
+    "$TOOL": {"type": "FRAME"},
+    "$BASE": {"type": "FRAME"},
+    "$LOAD": {"type": "LOAD"},
+    "$OV_PRO": {"type": "INT", "range": [0, 100]},
+    "$ADVANCE": {"type": "INT", "range": [0, 5]},
+    "$IN": {"type": "BOOL", "size": 4096, "read_only": true},
+    "$OUT": {"type": "BOOL", "size": 4096},
+    "$POS_ACT": {"type": "E6POS", "read_only": true},
+    "$AXIS_ACT": {"type": "E6AXIS", "read_only": true},
+    "$STOPMESS": {"type": "BOOL", "read_only": true},
+    "$NULLFRAME": {"type": "FRAME", "read_only": true},
+    "$WORLD": {"type": "FRAME", "read_only": true},
+    "$ROBROOT": {"type": "FRAME", "read_only": true}
+  },
+  "routines": {
+    "BAS": {"args": ["ENUM", "REAL"], "required": 1},
+    "MSGQUIT": {"args": ["STRING", "STRING", "INT", "STRING", "INT"], "required": 1},
+    "MSGNOTIFY": {"args": ["STRING", "STRING", "INT", "STRING", "INT"], "required": 1},
+    "ABS": {"args": ["REAL"], "required": 1, "returns": "REAL"},
+    "SQRT": {"args": ["REAL"], "required": 1, "returns": "REAL"},
+    "SIN": {"args": ["REAL"], "required": 1, "returns": "REAL"},
+    "COS": {"args": ["REAL"], "required": 1, "returns": "REAL"}
+  },
+  "bas_commands": ["INITMOV", "VEL_CP", "VEL_PTP", "ACC_CP", "ACC_PTP"]
+}

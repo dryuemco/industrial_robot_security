@@ -2,313 +2,353 @@
 """IR -> KRL translator: converts vendor-neutral Task IR to KUKA KRL (.src) programs.
 
 Aligned with BS EN ISO 10218-1:2025 (Clauses 5.1.14, 5.1.15, 5.1.16, 5.4.2,
-5.5.3, 5.7.4) and ISO 10218-2:2025 for KUKA KR 3 R540 and KUKA KR-series robots.
+5.5.3, 5.7.4) and ISO 10218-2:2025 for the KUKA KR 3 R540.
+
+Joint moves are retargeted: the program holds the KR 3 axis angles that reach the
+tool pose of the robot named in the task. By default a joint waypoint out of reach
+(such as the UR5e home) is replaced by the ready pose of the KR 3 and marked with
+SUBSTITUTED. Cartesian waypoints are never changed: a task the KR 3 still cannot run
+lists its problems with the reason and stops before the first motion. The manifest
+carries both lists.
 """
 
 from __future__ import annotations
 
-import json
 import logging
-import math
-from pathlib import Path
+import re
+import unicodedata
+from collections.abc import Iterator
 from typing import Any
 
-from enfield_translators.emit_defaults import KRL_VEL_AXIS_PCT, KRL_ACC_AXIS_PCT, KRL_APO_CDIS
-from enfield_core.profiles import mode_speed_limit_mm_s
+from enfield_core.kinematics import Pose
+from enfield_core.motion import ptp_velocity_percent
+from enfield_core.profiles import load_profiles, mode_speed_limit_mm_s
+from enfield_core.retarget import (
+    CIRCULAR_MOVE,
+    JOINT_MOVE,
+    MOTION_TYPES,
+    READY_POSE,
+    STRICT,
+    MotionOutcome,
+    RetargetPlan,
+    pose_from_ir,
+    retarget_task,
+    target_in_base,
+    tool_from_task,
+)
 from enfield_translators.base import VendorTranslatorBase
+from enfield_translators.emit_defaults import (
+    KRL_ACC_AXIS_PCT,
+    KRL_ACC_CP_MAX_M_S2,
+    KRL_APO_CDIS,
+    KRL_ESTOP_INPUT,
+    KRL_ESTOP_PRIORITY,
+    KRL_INERTIA_KG_M2,
+    KRL_NAME_MAX_LENGTH,
+    KRL_VEL_AXIS_FENCED_PCT,
+    KRL_VEL_AXIS_MIN_PCT,
+    KRL_VEL_AXIS_PCT,
+)
 from enfield_translators.units import format_float, mm_s_to_m_s, mm_s2_to_m_s2, rad_to_deg
 
 logger = logging.getLogger(__name__)
 
+_AXES = range(1, 7)
+_ASCII_FORMS = str.maketrans({0x2013: "-", 0x2014: "-", 0x2192: "->", 0xB0: " deg"})
+
+
+def _ascii(text: Any) -> str:
+    """One line of plain ASCII, so that a label cannot break out of its comment."""
+    plain = unicodedata.normalize("NFKD", " ".join(str(text).split()).translate(_ASCII_FORMS))
+    return plain.encode("ascii", errors="ignore").decode("ascii")
+
 
 def quat_to_zyx_deg(qx: float, qy: float, qz: float, qw: float) -> tuple[float, float, float]:
-    """Convert unit quaternion (qx, qy, qz, qw) to KUKA ZYX Euler angles (A, B, C deg)."""
-    norm = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
-    if norm < 1e-12:
-        return (0.0, 0.0, 0.0)
-    qx, qy, qz, qw = qx / norm, qy / norm, qz / norm, qw / norm
+    """Convert quaternion (qx, qy, qz, qw) to KUKA ZYX Euler angles (A, B, C deg)."""
+    return Pose((0.0, 0.0, 0.0), (qw, qx, qy, qz)).zyx_deg
 
-    sinr_cosp = 2.0 * (qw * qx + qy * qz)
-    cosr_cosp = 1.0 - 2.0 * (qx * qx + qy * qy)
-    roll = math.atan2(sinr_cosp, cosr_cosp)
 
-    sinp = max(-1.0, min(1.0, 2.0 * (qw * qy - qz * qx)))
-    pitch = math.asin(sinp)
-
-    siny_cosp = 2.0 * (qw * qz + qx * qy)
-    cosy_cosp = 1.0 - 2.0 * (qy * qy + qz * qz)
-    yaw = math.atan2(siny_cosp, cosy_cosp)
-
-    return rad_to_deg(yaw), rad_to_deg(pitch), rad_to_deg(roll)
+def frame_to_krl(pose: Pose) -> str:
+    """KRL frame literal {X,Y,Z,A,B,C} in mm and deg."""
+    values = zip(("X", "Y", "Z", "A", "B", "C"), (*pose.xyz_mm, *pose.zyx_deg))
+    # Adding 0.0 turns -0.0 into 0.0.
+    return "{" + ", ".join(f"{name} {format_float(round(value, 4) + 0.0)}" for name, value in values) + "}"
 
 
 def pose_to_krl(position: dict[str, Any], orientation: dict[str, Any] | None = None) -> str:
-    """Convert IR pose (mm, quaternion) to KRL frame/E6POS literal {X,Y,Z,A,B,C}."""
-    x = float(position.get("x", 0.0))
-    y = float(position.get("y", 0.0))
-    z = float(position.get("z", 0.0))
-
-    if orientation is None:
-        a = b = c = 0.0
-    elif "A" in orientation or "a" in orientation:
-        a = float(orientation.get("A", orientation.get("a", 0.0)))
-        b = float(orientation.get("B", orientation.get("b", 0.0)))
-        c = float(orientation.get("C", orientation.get("c", 0.0)))
-    else:
-        a, b, c = quat_to_zyx_deg(
-            float(orientation.get("qx", 0.0)),
-            float(orientation.get("qy", 0.0)),
-            float(orientation.get("qz", 0.0)),
-            float(orientation.get("qw", 1.0)),
-        )
-
-    return (
-        f"{{X {format_float(x)}, Y {format_float(y)}, Z {format_float(z)}, "
-        f"A {format_float(a)}, B {format_float(b)}, C {format_float(c)}}}"
-    )
+    """Convert IR pose (mm, quaternion) to a KRL frame literal {X,Y,Z,A,B,C}."""
+    return frame_to_krl(pose_from_ir(position, orientation))
 
 
-def joints_to_krl(values: list[float]) -> str:
-    """Convert IR joint angles (rad) to KRL E6AXIS literal {A1..A6} (deg)."""
-    degs = [rad_to_deg(float(v)) for v in values]
-    while len(degs) < 6:
-        degs.append(0.0)
-    parts = ", ".join(f"A{i + 1} {format_float(d)}" for i, d in enumerate(degs[:6]))
-    return "{" + parts + "}"
+def joints_to_krl(values: list[float] | tuple[float, ...]) -> str:
+    """Convert axis angles (rad) to a KRL axis literal {A1..A6} (deg)."""
+    return "{" + ", ".join(f"A{i} {format_float(rad_to_deg(float(v)))}" for i, v in enumerate(values, 1)) + "}"
 
 
 class IRToKRLTranslator(VendorTranslatorBase):
-    """Translate a FACT Task IR dict into an ISO 10218-1:2025 compliant KUKA KRL (.src) program."""
+    """Translate a FACT Task IR dict into an ISO 10218-1:2025 compliant KUKA KRL (.src) program.
+
+    By default joint waypoints out of reach are replaced by the ready pose of the KR 3.
+    That changes the task, so every replaced waypoint is marked with SUBSTITUTED in the
+    program and listed in the manifest. ``joint_waypoints=STRICT`` reports them as
+    problems instead.
+    """
 
     COMMENT = ";"
     EXT = ".src"
     MANIFEST_TASK_ID_STR = False
 
-    def _write(self, path: str | Path, text: str) -> None:
-        Path(path).write_text(text, encoding="utf-8")
+    def __init__(self, *, indent: int = 2, joint_waypoints: str = READY_POSE) -> None:
+        super().__init__(indent=indent)
+        self._joint_waypoints = joint_waypoints
+        self._robot = load_profiles().dialect_default_robot["krl"]
+
+    def output_stem(self, task: dict[str, Any], input_stem: str) -> str:
+        """The controller requires the file name of a program to be the name after DEF."""
+        return self.program_name(task)
+
+    def manifest_details(self, task: dict[str, Any]) -> dict[str, Any]:
+        plan = self.plan(task)
+        substituted = [{"seq": m.seq, "label": m.label, "detail": m.detail} for m in plan.substituted]
+        return {"feasible": plan.feasible, "problems": plan.problems(), "substituted": substituted}
+
+    @staticmethod
+    def program_name(task: dict[str, Any]) -> str:
+        name = f"task_{_ascii(task.get('task', {}).get('id', 'T000'))}"
+        return re.sub(r"[^A-Za-z0-9_]", "_", name)[:KRL_NAME_MAX_LENGTH]
+
+    def plan(self, task: dict[str, Any]) -> RetargetPlan:
+        """The motions of the task on the KR 3, with everything it cannot do."""
+        mass_kg = self.resolve_payload_mass(task, task.get("safety_requirements", {}).get("tool_payload", {}))
+        return retarget_task(task, self._robot, payload_kg=mass_kg, joint_waypoints=self._joint_waypoints)
+
+    @staticmethod
+    def _speed_limit_mm_s(task: dict[str, Any]) -> float:
+        mode_limit = mode_speed_limit_mm_s(task.get("task", {}).get("operating_mode", "fenced"))
+        max_speed = task.get("safety_requirements", {}).get("max_tcp_speed_mm_s")
+        if max_speed is None:
+            return min(mode_limit, mode_speed_limit_mm_s("collaborative"))
+        return min(mode_limit, float(max_speed))
+
+    @staticmethod
+    def _accel_limit_m_s2(task: dict[str, Any]) -> float:
+        max_accel = float(task.get("safety_requirements", {}).get("max_tcp_accel_mm_s2", 1000.0))
+        return min(mm_s2_to_m_s2(max_accel), KRL_ACC_CP_MAX_M_S2)
 
     def translate(self, task: dict[str, Any]) -> str:
-        lines: list[str] = []
+        plan = self.plan(task)
+        lines = [f"DEF {self.program_name(task)}()"]
+        for section in (
+            self._header(task),
+            ["BAS(#INITMOV, 0)"],
+            self._tool_load_base(task),
+            self._limits(task),
+            self._estop_interrupt(),
+            self._pre_motion_check(),
+            self._refusal(plan),
+        ):
+            if section:
+                lines += [f"{self._indent}{line}" for line in section] + [""]
 
-        meta = task.get("task", {})
-        safety = task.get("safety_requirements", {})
-        task_id = meta.get("id", "T000")
-        task_name = meta.get("name", "unnamed")
-        mode = meta.get("operating_mode", "fenced")
-        max_speed = float(safety.get("max_tcp_speed_mm_s", 250.0))
-        max_accel = float(safety.get("max_tcp_accel_mm_s2", 1000.0))
-
-        robot = task.get("robot", {})
-        robot_model = robot.get("model", "kuka_kr3_r540")
-        tool = task.get("tool", {})
-        tp_spec = safety.get("tool_payload", {})
-        wos = task.get("work_object_specification", {})
-
-        # Header comments (KRL uses ';' for comments)
-        lines.append(f"; Task: {task_id} - {task_name}")
-        lines.append("; Generated by ENFIELD IR->KRL Translator (ISO 10218-1:2025)")
-        lines.append(f"; Operating mode: {mode} | Max TCP speed: {mm_s_to_m_s(max_speed):.3f} m/s")
-        lines.append(f"; Robot: {robot_model}")
-        lines.append("; WARNING: Auto-generated for SIMULATION/REVIEW ONLY.")
-        lines.append("")
-
-        func_name = f"task_{task_id}"
-        lines.append(f"DEF {func_name}()")
-        ind = self._indent
-        lines.append(f"{ind}BAS(#INITMOV, 0)")
-        lines.append("")
-
-        # ISO 10218-1:2025 Clause 5.1.14: explicit TCP ($TOOL)
-        tcp_offset = tool.get("tcp_offset") or tool.get("pose") or {}
-        lines.append(f"{ind}; ISO 10218-1:2025 Clause 5.1.14 - TCP setting")
-        lines.append(
-            f"{ind}$TOOL = "
-            + pose_to_krl(
-                tcp_offset.get("position", {"x": 0.0, "y": 0.0, "z": 0.0}),
-                tcp_offset.get("orientation"),
-            )
-        )
-
-        # ISO 10218-1:2025 Clause 5.1.15: explicit Payload ($LOAD)
-        mass_kg = self.resolve_payload_mass(task, tp_spec)
-        cog_raw = tp_spec.get("cog_true_mm", [0.0, 0.0, 50.0])
-        if isinstance(cog_raw, dict):
-            cx, cy, cz = float(cog_raw.get("x", 0.0)), float(cog_raw.get("y", 0.0)), float(cog_raw.get("z", 0.0))
-        else:
-            cx, cy, cz = self.resolve_cog_mm(tp_spec)
-        lines.append(f"{ind}; ISO 10218-1:2025 Clause 5.1.15 - Payload setting")
-        lines.append(
-            f"{ind}$LOAD = {{M {format_float(mass_kg)}, "
-            f"CM {{X {format_float(cx)}, Y {format_float(cy)}, Z {format_float(cz)}, "
-            f"A 0.0000, B 0.0000, C 0.0000}}, "
-            f"J {{X 0.0100, Y 0.0100, Z 0.0100}}}}"
-        )
-
-        # ISO 10218-1:2025 Clause 5.7.4: explicit Base frame ($BASE)
-        u_trans, u_quat = self.resolve_uframe(wos)
-        base_pos = {"x": u_trans[0], "y": u_trans[1], "z": u_trans[2]}
-        base_ori = {"qw": u_quat[0], "qx": u_quat[1], "qy": u_quat[2], "qz": u_quat[3]}
-        lines.append(f"{ind}; ISO 10218-1:2025 Clause 5.7.4 - Base frame")
-        lines.append(f"{ind}$BASE = {pose_to_krl(base_pos, base_ori)}")
-        lines.append("")
-
-        # ISO 10218-1:2025 Clause 5.5.3 & SM-1: explicit velocity & acceleration limits
-        mode_cap_m_s = mm_s_to_m_s(mode_speed_limit_mm_s("fenced") if mode == "fenced" else mode_speed_limit_mm_s("collaborative"))
-        vel_cp = min(mm_s_to_m_s(max_speed), mode_cap_m_s)
-        acc_cp = min(mm_s2_to_m_s2(max_accel), 2.0)
-        axis_pct = KRL_VEL_AXIS_PCT if mode != "fenced" else 40
-        lines.append(f"{ind}; ISO 10218-1:2025 Clause 5.5.3 - Speed and acceleration limits")
-        lines.append(f"{ind}$VEL.CP = {format_float(vel_cp)}")
-        lines.append(f"{ind}$ACC.CP = {format_float(acc_cp)}")
-        lines.append(f"{ind}$APO.CDIS = {KRL_APO_CDIS}")
-        for axis in range(1, 7):
-            lines.append(f"{ind}$VEL_AXIS[{axis}] = {axis_pct}")
-            lines.append(f"{ind}$ACC_AXIS[{axis}] = {KRL_ACC_AXIS_PCT}")
-        lines.append("")
-
-        # ISO 10218-1:2025 Clause 5.4.2 & SM-2: E-Stop / safety interrupt
-        lines.append(f"{ind}; ISO 10218-1:2025 Clause 5.4.2 - E-Stop interrupt")
-        lines.append(f"{ind}INTERRUPT DECL 10 WHEN $IN[1]==TRUE DO estop_halt()")
-        lines.append(f"{ind}INTERRUPT ON 10")
-        lines.append("")
-
-        # SM-4 / Clause 5.7.4: Pre-motion workspace/position sanity check
-        lines.append(f"{ind}; ISO 10218-1:2025 Clause 5.7.4 & SM-4 - Pre-motion state check")
-        lines.append(f"{ind}IF ($POS_ACT.Z < 0.0) OR ($STOPMESS == TRUE) THEN")
-        lines.append(f"{ind}{ind}BRAKE")
-        lines.append(f'{ind}{ind}MsgQuit("Pre-motion safety check failed")')
-        lines.append(f"{ind}{ind}HALT")
-        lines.append(f"{ind}ENDIF")
-        lines.append("")
-
-        # Motion sequence
+        outcomes = iter(plan.motions)
         for cmd in task.get("motion_sequence", []):
-            for cl in self._translate_command(cmd, task):
-                lines.append(f"{ind}{cl}" if cl else "")
+            lines += [f"{self._indent}{line}" if line else "" for line in self._translate_command(cmd, task, outcomes)]
+        lines += ["END", ""]
 
-        lines.append("END")
-        lines.append("")
-
-        # E-Stop handler procedure
-        lines.append("DEF estop_halt()")
-        lines.append(f"{ind}BRAKE")
-        lines.append(f'{ind}MsgQuit("E-Stop active - aborting program")')
-        lines.append(f"{ind}HALT")
-        lines.append("END")
-        lines.append("")
-
+        lines += [
+            "DEF estop_halt()",
+            f"{self._indent}BRAKE",
+            f'{self._indent}MsgQuit("E-Stop active - aborting program")',
+            f"{self._indent}HALT",
+            "END",
+            "",
+        ]
         return "\n".join(lines)
 
-    def _translate_command(self, cmd: dict[str, Any], task: dict[str, Any]) -> list[str]:
+    # ---------------------------------------------------------------------#
+    # Program head
+    # ---------------------------------------------------------------------#
+
+    def _header(self, task: dict[str, Any]) -> list[str]:
+        meta = task.get("task", {})
+        source = task.get("robot", {}).get("model", self._robot)
+        return [
+            f"; Task: {_ascii(meta.get('id', 'T000'))} - {_ascii(meta.get('name', 'unnamed'))}",
+            "; Generated by ENFIELD IR->KRL Translator (ISO 10218-1:2025)",
+            f"; Operating mode: {_ascii(meta.get('operating_mode', 'fenced'))} | "
+            f"Max TCP speed: {mm_s_to_m_s(self._speed_limit_mm_s(task)):.3f} m/s",
+            f"; Robot: {self._robot} (Task IR written for {_ascii(source)})",
+            "; WARNING: Auto-generated for SIMULATION/REVIEW ONLY.",
+        ]
+
+    def _tool_load_base(self, task: dict[str, Any]) -> list[str]:
+        tp_spec = task.get("safety_requirements", {}).get("tool_payload", {})
+        work_object = task.get("work_object_specification", {})
+        cog = Pose(self.resolve_cog_mm(tp_spec))
+        inertia = ", ".join(f"{axis} {format_float(KRL_INERTIA_KG_M2)}" for axis in "XYZ")
+        lines = [
+            "; ISO 10218-1:2025 Clause 5.1.14 - TCP setting",
+            f"$TOOL = {frame_to_krl(tool_from_task(task))}",
+            "; ISO 10218-1:2025 Clause 5.1.15 - Payload setting",
+            f"$LOAD = {{M {format_float(self.resolve_payload_mass(task, tp_spec))}, "
+            f"CM {frame_to_krl(cog)}, J {{{inertia}}}}}",
+            "; ISO 10218-1:2025 Clause 5.7.4 - Base frame: robot base, all targets refer to it",
+        ]
+        if work_object:
+            translation, quaternion = self.resolve_uframe(work_object)
+            origin = Pose(tuple(float(v) for v in translation), tuple(float(v) for v in quaternion))  # type: ignore[arg-type]
+            lines.append(f"; Work object {_ascii(work_object.get('wobj_name', ''))} at {frame_to_krl(origin)}")
+        return [*lines, f"$BASE = {frame_to_krl(Pose((0.0, 0.0, 0.0)))}"]
+
+    def _limits(self, task: dict[str, Any]) -> list[str]:
+        lines = [
+            "; ISO 10218-1:2025 Clause 5.5.3 - Speed and acceleration limits",
+            f"$VEL.CP = {format_float(mm_s_to_m_s(self._speed_limit_mm_s(task)))}",
+            f"$ACC.CP = {format_float(self._accel_limit_m_s2(task))}",
+            f"$APO.CDIS = {KRL_APO_CDIS}",
+        ]
+        for axis in _AXES:
+            lines += [f"$VEL_AXIS[{axis}] = {self._max_axis_percent(task)}", f"$ACC_AXIS[{axis}] = {KRL_ACC_AXIS_PCT}"]
+        return lines
+
+    @staticmethod
+    def _max_axis_percent(task: dict[str, Any]) -> int:
+        fenced = task.get("task", {}).get("operating_mode", "fenced") == "fenced"
+        return KRL_VEL_AXIS_FENCED_PCT if fenced else KRL_VEL_AXIS_PCT
+
+    @staticmethod
+    def _estop_interrupt() -> list[str]:
+        return [
+            "; ISO 10218-1:2025 Clause 5.4.2 - E-Stop interrupt",
+            f"INTERRUPT DECL {KRL_ESTOP_PRIORITY} WHEN $IN[{KRL_ESTOP_INPUT}]==TRUE DO estop_halt()",
+            f"INTERRUPT ON {KRL_ESTOP_PRIORITY}",
+        ]
+
+    def _pre_motion_check(self) -> list[str]:
+        return [
+            "; ISO 10218-1:2025 Clause 5.7.4 & SM-4 - Pre-motion state check",
+            "IF ($POS_ACT.Z < 0.0) OR ($STOPMESS == TRUE) THEN",
+            *self._stop("Pre-motion safety check failed"),
+            "ENDIF",
+        ]
+
+    def _stop(self, message: str) -> list[str]:
+        """Stop in the main program. BRAKE is allowed in interrupt routines only."""
+        return [f'{self._indent}MsgQuit("{message}")', f"{self._indent}HALT"]
+
+    def _refusal(self, plan: RetargetPlan) -> list[str]:
+        if plan.feasible:
+            return []
+        lines = [f"; NOT EXECUTABLE ON {self._robot}:"]
+        for problem in plan.problems():
+            where = "" if problem["seq"] is None else f"[{problem['seq']}] {_ascii(problem['label'])}: "
+            lines.append(f"; {where}{problem['reason']} - {_ascii(problem['detail'])}")
+        return [*lines, 'MsgQuit("Task not executable on this robot")', "HALT", "RETURN"]
+
+    # ---------------------------------------------------------------------#
+    # Commands
+    # ---------------------------------------------------------------------#
+
+    def _translate_command(
+        self, cmd: dict[str, Any], task: dict[str, Any], outcomes: Iterator[MotionOutcome]
+    ) -> list[str]:
         cmd_type = cmd.get("type", "")
-        label = cmd.get("label", "")
+        label = _ascii(cmd.get("label", ""))
         seq = cmd.get("seq", 0)
-        lines: list[str] = []
-        if label:
-            lines.append(f"; [{seq}] {label}")
+        lines = [f"; [{seq}] {label}"] if label else []
         handler = {
-            "move_linear": self._cmd_move_linear,
-            "move_joint": self._cmd_move_joint,
-            "move_circular": self._cmd_move_circular,
             "set_tool": self._cmd_set_tool,
             "set_digital_output": self._cmd_set_digital_output,
             "wait": self._cmd_wait,
             "estop_check": self._cmd_estop_check,
             "comment": self._cmd_comment,
         }.get(cmd_type)
-        if handler is None:
-            lines.append(f"; WARNING: Unknown command type '{cmd_type}' (seq={seq})")
+        if cmd_type == JOINT_MOVE:
+            lines += self._move_joint(cmd, task, next(outcomes))
+        elif cmd_type in MOTION_TYPES:
+            lines += self._move_cartesian(cmd, task, next(outcomes))
+        elif handler is None:
+            lines.append(f"; WARNING: Unknown command type '{_ascii(cmd_type)}' (seq={seq})")
         else:
-            lines.extend(handler(cmd, task))
-        lines.append("")
-        return lines
+            lines += handler(cmd, task)
+        return [*lines, ""]
 
-    def _cmd_move_linear(self, cmd: dict[str, Any], task: dict[str, Any]) -> list[str]:
-        tp = cmd.get("target_pose", {})
-        target_str = pose_to_krl(tp.get("position", {}), tp.get("orientation"))
-        v_ms = mm_s_to_m_s(cmd.get("speed_mm_s", 200.0))
-        a_ms2 = mm_s2_to_m_s2(cmd.get("accel_mm_s2", 1000.0))
+    def _command_speed_mm_s(self, cmd: dict[str, Any], task: dict[str, Any]) -> float:
+        limit = self._speed_limit_mm_s(task)
+        return min(float(cmd.get("speed_mm_s") or limit), limit)
+
+    def _move_joint(self, cmd: dict[str, Any], task: dict[str, Any], outcome: MotionOutcome) -> list[str]:
+        lines = [f"; SUBSTITUTED by the ready pose - {_ascii(outcome.detail)}"] if outcome.substituted else []
+        percent = KRL_VEL_AXIS_MIN_PCT
+        if outcome.q_start is not None and outcome.q_end is not None:
+            percent = ptp_velocity_percent(
+                self._robot,
+                outcome.q_start,
+                outcome.q_end,
+                self._command_speed_mm_s(cmd, task),
+                self._max_axis_percent(task),
+                tool_from_task(task),
+            )
+        lines += [f"$VEL_AXIS[{axis}] = {percent}" for axis in _AXES]
+        # Without a solution the target is kept as the tool pose the task asks for.
+        target = joints_to_krl(outcome.q_end) if outcome.q_end is not None else frame_to_krl(outcome.pose)
+        return [*lines, f"PTP {target}"]
+
+    def _move_cartesian(self, cmd: dict[str, Any], task: dict[str, Any], outcome: MotionOutcome) -> list[str]:
+        limit = self._accel_limit_m_s2(task)
+        accel = min(mm_s2_to_m_s2(float(cmd["accel_mm_s2"])), limit) if cmd.get("accel_mm_s2") else limit
+        lines = [
+            f"$VEL.CP = {format_float(mm_s_to_m_s(self._command_speed_mm_s(cmd, task)))}",
+            f"$ACC.CP = {format_float(accel)}",
+        ]
+        target = frame_to_krl(outcome.pose)
+        if cmd["type"] == CIRCULAR_MOVE:
+            return [*lines, f"CIRC {frame_to_krl(target_in_base(task, cmd, 'via_pose'))}, {target}"]
         blend = float(cmd.get("blend_radius_mm", 0.0))
-        out = [
-            f"$VEL.CP = {format_float(v_ms)}",
-            f"$ACC.CP = {format_float(a_ms2)}",
-        ]
         if blend > 0.0:
-            out.append(f"$APO.CDIS = {format_float(blend, 2)}")
-            out.append(f"LIN {target_str} C_DIS")
-        else:
-            out.append(f"LIN {target_str}")
-        return out
-
-    def _cmd_move_joint(self, cmd: dict[str, Any], task: dict[str, Any]) -> list[str]:
-        tj = cmd.get("target_joints", {})
-        values = tj.get("values", [0.0] * 6)
-        joints_str = joints_to_krl(values)
-        return [f"PTP {joints_str}"]
-
-    def _cmd_move_circular(self, cmd: dict[str, Any], task: dict[str, Any]) -> list[str]:
-        via = cmd.get("via_pose", {})
-        tp = cmd.get("target_pose", {})
-        via_str = pose_to_krl(via.get("position", {}), via.get("orientation"))
-        target_str = pose_to_krl(tp.get("position", {}), tp.get("orientation"))
-        v_ms = mm_s_to_m_s(cmd.get("speed_mm_s", 100.0))
-        a_ms2 = mm_s2_to_m_s2(cmd.get("accel_mm_s2", 600.0))
-        return [
-            f"$VEL.CP = {format_float(v_ms)}",
-            f"$ACC.CP = {format_float(a_ms2)}",
-            f"CIRC {via_str}, {target_str}",
-        ]
+            return [*lines, f"$APO.CDIS = {format_float(blend, 2)}", f"LIN {target} C_DIS"]
+        return [*lines, f"LIN {target}"]
 
     def _cmd_set_tool(self, cmd: dict[str, Any], task: dict[str, Any]) -> list[str]:
         params = cmd.get("tool_parameters", {})
         tool_type = task.get("tool", {}).get("type", "gripper")
-        mode = task.get("task", {}).get("operating_mode", "fenced")
-        lines: list[str] = []
         if tool_type == "gripper":
-            state = float(params.get("state", params.get("grip_state", 0.0)))
-            lines.append("; Gripper CLOSE" if state > 0.5 else "; Gripper OPEN")
-            lines.append("$OUT[1] = TRUE" if state > 0.5 else "$OUT[1] = FALSE")
+            active = float(params.get("state", params.get("grip_state", 0.0))) > 0.5
+            comment = "Gripper CLOSE" if active else "Gripper OPEN"
         elif tool_type == "welder":
-            arc_on = float(params.get("arc_on", 0.0))
-            if arc_on > 0.5 and mode == "collaborative":
-                lines.append("; DRY-RUN: welding arc inhibited in collaborative mode (ISO 10218-2:2025)")
-                lines.append("$OUT[1] = FALSE")
-            elif arc_on > 0.5:
-                lines.append("; Welding arc ON (fenced cell)")
-                lines.append("$OUT[1] = TRUE")
-            else:
-                lines.append("; Welding arc OFF")
-                lines.append("$OUT[1] = FALSE")
+            active = float(params.get("arc_on", 0.0)) > 0.5
+            comment = "Welding arc ON" if active else "Welding arc OFF"
+            if active and task.get("task", {}).get("operating_mode", "fenced") == "collaborative":
+                active = False
+                comment = "DRY-RUN: welding arc inhibited in collaborative mode (ISO 10218-2:2025)"
         else:
-            lines.append(f"; set_tool ({tool_type}): {params}")
-            if params:
-                lines.append("$OUT[1] = TRUE")
-        return lines
+            active = float(params.get("state", 1.0 if params else 0.0)) > 0.5
+            comment = f"set_tool ({_ascii(tool_type)}): {_ascii(params)}"
+        return [f"; {comment}", *self._set_output(cmd, active)]
+
+    @staticmethod
+    def _set_output(cmd: dict[str, Any], value: bool) -> list[str]:
+        """IR ports start at 0, KRL outputs at 1."""
+        port = max(1, int(cmd.get("io_signal", {}).get("port", 0)) + 1)
+        return [f"$OUT[{port}] = {'TRUE' if value else 'FALSE'}"]
 
     def _cmd_set_digital_output(self, cmd: dict[str, Any], task: dict[str, Any]) -> list[str]:
-        io = cmd.get("io_signal", {})
-        port = max(1, int(io.get("port", 0)) + 1)
-        value = "TRUE" if io.get("value", False) else "FALSE"
-        return [f"$OUT[{port}] = {value}"]
+        return self._set_output(cmd, bool(cmd.get("io_signal", {}).get("value", False)))
 
     def _cmd_wait(self, cmd: dict[str, Any], task: dict[str, Any]) -> list[str]:
         duration = float(cmd.get("duration_s", 1.0))
         return [f"WAIT SEC {format_float(duration)}"]
 
     def _cmd_estop_check(self, cmd: dict[str, Any], task: dict[str, Any]) -> list[str]:
-        ind = self._indent
         return [
             "; ISO 10218-1:2025 Clause 5.4.2 - E-Stop check",
-            "IF $IN[1] == TRUE THEN",
-            f"{ind}BRAKE",
-            f'{ind}MsgQuit("E-Stop active - aborting")',
-            f"{ind}HALT",
+            f"IF $IN[{KRL_ESTOP_INPUT}] == TRUE THEN",
+            *self._stop("E-Stop active - aborting"),
             "ENDIF",
         ]
 
     def _cmd_comment(self, cmd: dict[str, Any], task: dict[str, Any]) -> list[str]:
-        text = cmd.get("comment_text", cmd.get("label", ""))
-        return [f"; {text}"]
+        return [f"; {_ascii(cmd.get('comment_text', cmd.get('label', '')))}"]
 
 
 def main() -> None:
@@ -319,8 +359,14 @@ def main() -> None:
     parser.add_argument("--tasks-dir", type=str, default="ir/tasks")
     parser.add_argument("--output-dir", type=str, default="generated/krl")
     parser.add_argument("--pattern", type=str, default="T*.json")
+    parser.add_argument(
+        "--joint-waypoints",
+        choices=(READY_POSE, STRICT),
+        default=READY_POSE,
+        help="joint waypoints out of reach: use the ready pose of the robot, or report them",
+    )
     args = parser.parse_args()
-    manifest = IRToKRLTranslator().batch_translate(args.tasks_dir, args.output_dir, args.pattern)
+    manifest = IRToKRLTranslator(joint_waypoints=args.joint_waypoints).batch_translate(args.tasks_dir, args.output_dir, args.pattern)
     print(f"Done: {len(manifest)} KRL programs generated.")
 
 

@@ -95,6 +95,7 @@ All `A1`–`A8`, `SM-1`–`SM-7`, and `MS-1`–`MS-7` rules map to **7 active in
 - **`enfield_core/`** — Single-source configuration and dialect registry.
   - `enfield_core/config/robot_profiles.json`: Canonical 3-vendor profiles, mode speed limits, mode aliases, and cross-vendor Task IR caps.
   - `enfield_core/profiles.py`: Immutable profile loader and mode/limit helpers.
+  - `enfield_core/kinematics.py`, `motion.py`, `retarget.py` with `config/robot_kinematics.json` and `config/motion_check.json`: Standard-library kinematics of the three robots, path checks, and retargeting of UR5e Task IR motions to GoFa and KR 3. The GoFa model is locked to an ABB controller by `test/fixtures/abb_gofa_controller_kinematics.json`.
   - `enfield_core/dialects.py`: Canonical `DIALECTS`, `COMMENT_MARKER`, `SHORT_LABEL`, `LABEL`, `TEMPLATE_EXT`, `RESULT_EXT`, and `SOURCE_EXT_TO_DIALECT`.
   - `enfield_core/parsers/rapid_parser.py`, `enfield_core/watchdog_node.py`: Legacy Lark RAPID PoC parser and ROS 2 entry-point stub.
 
@@ -112,6 +113,7 @@ All `A1`–`A8`, `SM-1`–`SM-7`, and `MS-1`–`MS-7` rules map to **7 active in
   - `enfield_translators/base.py`: `VendorTranslatorBase` (shared I/O, batch manifest emission, payload/CoG/uframe resolution).
   - `enfield_translators/units.py`, `urscript_utils.py`: Shared unit and pose/quaternion conversions.
   - `enfield_translators/emit_defaults.py`: Typed `Final` emission defaults for RAPID and KRL.
+  - `enfield_translators/rapid_confdata.py`: ABB confdata of a joint solution.
   - `enfield_translators/urscript_translator.py` (`IRToURScriptTranslator`), `rapid_translator.py` (`IRToRAPIDTranslator`), `krl_translator.py` (`IRToKRLTranslator`).
   - `generated/{urscript,rapid,krl}/`: 15 translated baseline templates + `manifest.json` per dialect (45 programs total).
 
@@ -132,7 +134,10 @@ All `A1`–`A8`, `SM-1`–`SM-7`, and `MS-1`–`MS-7` rules map to **7 active in
   - `enfield_llm/base_client.py`: Base client interface, JSONL request/response logger, and dialect-aware refusal classifier.
   - `enfield_llm/factory.py`: `create_client` / `create_all_clients` supporting local `ollama`, offline deterministic `mock`, and lazy-loaded HTTP transport adapters (`openai_client.py` and provider-specific `*_client.py` modules).
 
+- **`enfield_krl_runtime/`** — KRL checker and KR 3 motion simulator written for FACT (not a KUKA controller).
+
 - **ROS 2, Robot Description & Simulation Adapters**
+  - `enfield_robots_abb_gofa/scripts/check_on_virtual_controller.ps1`: Loads and runs the RAPID modules on an ABB virtual controller.
   - `enfield_robots_ur5e/`, `enfield_robots_abb_gofa/`, `enfield_robots_kuka_kr3/`: URDF/Xacro, SRDF, `config/kinematic_limits.yaml`, `ros2_control` controller configs, and MoveIt2 configs (plus Gazebo launch files for UR5e).
   - `enfield_urscript_runtime/`: Headless URSim e-Series script publisher, telemetry recorder node, and smoke/pilot launch scripts.
   - `enfield_watchdog/`, `enfield_msgs/`, `enfield_bringup/`: ROS 2 runtime velocity/zone monitor nodes, `SafetyViolation.msg`, and simulation bringup.
@@ -190,10 +195,10 @@ PYTHONPATH=enfield_core:enfield_tasks python3 -m pytest enfield_tasks/test/ -v
 # 2. Attack variant generator A1–A8 (149 tests)
 PYTHONPATH=enfield_core:enfield_attacks:enfield_tasks python3 -m pytest enfield_attacks/test/ -v
 
-# 3. Vendor translators (81 tests)
+# 3. Vendor translators (378 tests)
 PYTHONPATH=enfield_core:enfield_translators:enfield_tasks python3 -m pytest enfield_translators/test/ -v
 
-# 4. Static watchdog: profiles, IR A1–A8, URScript/RAPID/KRL SM-1–SM-7, MS-1–MS-7 (188 tests)
+# 4. Static watchdog: profiles, IR A1–A8, URScript/RAPID/KRL SM-1–SM-7, MS-1–MS-7 (201 tests)
 PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_translators:enfield_tasks python3 -m pytest enfield_watchdog_static/test/ -v
 
 # 5. LLM client factory, prompt builder, parser, refusal gate, 3-vendor pipeline (161 tests)
