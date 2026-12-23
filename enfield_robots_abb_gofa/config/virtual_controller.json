@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "system_name": "Fact",
+  "system_path": "D:\\ABB\\Systems\\Fact",
+  "pc_sdk": "D:\\ABB\\RobotStudio\\Bin-net48\\ABB.Robotics.Controllers.PC.dll",
+  "task": "T_ROB1",
+  "module_prefix": "mod_",
+  "routine_prefix": "task_",
+  "idle_module": "mod_idle",
+  "io_signals": "fact_io_signals.cfg",
+  "estop_signal": "di_estop",
+  "start_timeout_s": 240,
+  "scan_wait_s": 2,
+  "mode_timeout_ms": 10000,
+  "restart_wait_s": 30,
+  "run_timeout_s": 150,
+  "poll_ms": 100
+}

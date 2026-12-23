@@ -118,7 +118,7 @@ jobs:
             --tb=short
 
   # ---------------------------------------------------------------------------
-  # Job 4: IR → URScript translator tests (81 tests)
+  # Job 4: Core kinematics, vendor translators and KRL runtime tests
   # ---------------------------------------------------------------------------
   test-translators:
     runs-on: ubuntu-22.04
@@ -139,9 +139,13 @@ jobs:
       - name: Run translator tests
         run: |
           cd $GITHUB_WORKSPACE
+          PYTHONPATH=enfield_core python3 -m pytest \
+            enfield_core/test/test_kinematics.py \
+            enfield_core/test/test_motion_retarget.py -v --tb=short
           PYTHONPATH=enfield_translators:enfield_tasks:enfield_core python3 -m pytest \
-            enfield_translators/test/test_urscript_translator.py -v \
-            --tb=short
+            enfield_translators/test/ -v --tb=short
+          PYTHONPATH=enfield_krl_runtime:enfield_translators:enfield_tasks:enfield_core python3 -m pytest \
+            enfield_krl_runtime/test/ -v --tb=short
 
   # ---------------------------------------------------------------------------
   # Job 5: Static watchdog tests (114 tests)

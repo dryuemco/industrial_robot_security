@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "conventions": {
+    "units": "mm, degrees; rpy is fixed-axis roll-pitch-yaw (URDF), i.e. R = Rz(yaw)*Ry(pitch)*Rx(roll)",
+    "chain": "T(q) = prod_i [ Trans(origin_xyz) * RPY(origin_rpy) * Rot(axis, q_i) ] * flange",
+    "base_frame": "The controller base frame of each vendor: UR 'Base', ABB 'World' with default base frame, KUKA $ROBROOT",
+    "ready_deg": "Upright or folded pose with the flange pointing down, used as start seed when no earlier position is known",
+    "flange_frame": "The controller flange frame of each vendor: UR 'Flange', ABB 'tool0', KUKA $TOOL with a null tool"
+  },
+  "ik_solver": {
+    "position_tolerance_mm": 0.0001,
+    "orientation_tolerance_deg": 0.00001,
+    "max_iterations": 80,
+    "restart_count": 48,
+    "near_seed_deg": 45,
+    "limit_tolerance_deg": 0.000001,
+    "initial_damping": 0.001,
+    "duplicate_tolerance_deg": 0.01
+  },
+  "robots": {
+    "ur5e": {
+      "source": "ur_description 2.9.0 (ROS 2 Humble), config/ur5e/default_kinematics.yaml and joint_limits.yaml; nominal, not calibrated. Expressed in the controller 'Base' frame (URDF 'base'), which is base_link turned by 180 deg about Z.",
+      "reach_note": "Elbow range is +-360 deg on the robot; the +-180 deg here is the ur_description planning limit.",
+      "ready_deg": [0, -90, 90, -90, -90, 0],
+      "joints": [
+        { "name": "shoulder_pan", "origin_xyz_mm": [0, 0, 162.5], "origin_rpy_deg": [0, 0, 0], "axis": [0, 0, 1], "min_deg": -360, "max_deg": 360, "max_vel_deg_s": 180 },
+        { "name": "shoulder_lift", "origin_xyz_mm": [0, 0, 0], "origin_rpy_deg": [90, 0, 0], "axis": [0, 0, 1], "min_deg": -360, "max_deg": 360, "max_vel_deg_s": 180 },
+        { "name": "elbow", "origin_xyz_mm": [-425, 0, 0], "origin_rpy_deg": [0, 0, 0], "axis": [0, 0, 1], "min_deg": -180, "max_deg": 180, "max_vel_deg_s": 180 },
+        { "name": "wrist_1", "origin_xyz_mm": [-392.2, 0, 133.3], "origin_rpy_deg": [0, 0, 0], "axis": [0, 0, 1], "min_deg": -360, "max_deg": 360, "max_vel_deg_s": 180 },
+        { "name": "wrist_2", "origin_xyz_mm": [0, -99.7, 0], "origin_rpy_deg": [90, 0, 0], "axis": [0, 0, 1], "min_deg": -360, "max_deg": 360, "max_vel_deg_s": 180 },
+        { "name": "wrist_3", "origin_xyz_mm": [0, 99.6, 0], "origin_rpy_deg": [90, 180, 180], "axis": [0, 0, 1], "min_deg": -360, "max_deg": 360, "max_vel_deg_s": 180 }
+      ],
+      "flange": {
+        "xyz_mm": [0, 0, 0],
+        "rpy_deg": [0, 0, 0]
+      }
+    },
+    "abb_gofa_crb15000_5_95": {
+      "source": "ros-industrial/abb noetic-devel, abb_crb15000_support/urdf/crb15000_5_95_macro.xacro, commit ed89b9620a57d33b964c20266381d4768a1d2d13",
+      "reach_note": "joint_6 is +-270 deg per ABB Product Specification 3HAC077390-001 and the motion configuration of the RobotWare 7.12 virtual controller; the xacro above has the narrower +-180 deg. Forward kinematics agree with CalcRobT on that controller within 0.001 mm (200 random poses).",
+      "ready_deg": [0, 0, 0, 0, 90, 0],
+      "joints": [
+        { "name": "joint_1", "origin_xyz_mm": [0, 0, 265], "origin_rpy_deg": [0, 0, 0], "axis": [0, 0, 1], "min_deg": -180, "max_deg": 180, "max_vel_deg_s": 125 },
+        { "name": "joint_2", "origin_xyz_mm": [0, 0, 0], "origin_rpy_deg": [0, 0, 0], "axis": [0, 1, 0], "min_deg": -180, "max_deg": 180, "max_vel_deg_s": 125 },
+        { "name": "joint_3", "origin_xyz_mm": [0, 0, 444], "origin_rpy_deg": [0, 0, 0], "axis": [0, 1, 0], "min_deg": -225, "max_deg": 85, "max_vel_deg_s": 140 },
+        { "name": "joint_4", "origin_xyz_mm": [0, 0, 110], "origin_rpy_deg": [0, 0, 0], "axis": [1, 0, 0], "min_deg": -180, "max_deg": 180, "max_vel_deg_s": 200 },
+        { "name": "joint_5", "origin_xyz_mm": [470, 0, 0], "origin_rpy_deg": [0, 0, 0], "axis": [0, 1, 0], "min_deg": -180, "max_deg": 180, "max_vel_deg_s": 200 },
+        { "name": "joint_6", "origin_xyz_mm": [101, 0, 80], "origin_rpy_deg": [0, 0, 0], "axis": [1, 0, 0], "min_deg": -270, "max_deg": 270, "max_vel_deg_s": 200 }
+      ],
+      "flange": {
+        "xyz_mm": [0, 0, 0],
+        "rpy_deg": [0, 90, 0]
+      }
+    },
+    "kuka_kr3_r540": {
+      "source": "ros-industrial/kuka_experimental melodic-devel, kuka_kr3_support/urdf/kr3r540_macro.xacro, commit 8d9292b04a22628b1b78d989e2ddd3abb913bf92",
+      "reach_note": "The published 541 mm reach is the distance from axis 1 to the wrist centre (axes 4/5 intersection), not to the flange.",
+      "ready_deg": [0, -90, 90, 0, 90, 0],
+      "joints": [
+        { "name": "A1", "origin_xyz_mm": [0, 0, 345], "origin_rpy_deg": [0, 0, 0], "axis": [0, 0, -1], "min_deg": -170, "max_deg": 170, "max_vel_deg_s": 530 },
+        { "name": "A2", "origin_xyz_mm": [20, 0, 0], "origin_rpy_deg": [0, 0, 0], "axis": [0, 1, 0], "min_deg": -170, "max_deg": 50, "max_vel_deg_s": 529 },
+        { "name": "A3", "origin_xyz_mm": [260, 0, 0], "origin_rpy_deg": [0, 0, 0], "axis": [0, 1, 0], "min_deg": -110, "max_deg": 155, "max_vel_deg_s": 538 },
+        { "name": "A4", "origin_xyz_mm": [0, 0, 20], "origin_rpy_deg": [0, 0, 0], "axis": [-1, 0, 0], "min_deg": -175, "max_deg": 175, "max_vel_deg_s": 600 },
+        { "name": "A5", "origin_xyz_mm": [260, 0, 0], "origin_rpy_deg": [0, 0, 0], "axis": [0, 1, 0], "min_deg": -120, "max_deg": 120, "max_vel_deg_s": 600 },
+        { "name": "A6", "origin_xyz_mm": [75, 0, 0], "origin_rpy_deg": [0, 0, 0], "axis": [-1, 0, 0], "min_deg": -350, "max_deg": 350, "max_vel_deg_s": 800 }
+      ],
+      "flange": {
+        "xyz_mm": [0, 0, 0],
+        "rpy_deg": [0, 90, 0]
+      }
+    }
+  }
+}

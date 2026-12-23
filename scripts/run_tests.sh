@@ -32,7 +32,7 @@ while [[ $# -gt 0 ]]; do
         --suite) FILTER_SUITE="$2"; shift 2 ;;
         --help|-h)
             echo "Usage: ./scripts/run_tests.sh [--fast] [--suite NAME]"
-            echo "Suites: tasks, attacks, translators, watchdog, llm, experiment"
+            echo "Suites: tasks, attacks, core, translators, krl_runtime, watchdog, llm, experiment"
             exit 0 ;;
         *) echo "Unknown: $1"; exit 1 ;;
     esac
@@ -50,7 +50,7 @@ run_suite() {
     echo -e "\n${CYAN}━━━ ${BOLD}${label}${NC}${CYAN} ━━━${NC}"
 
     local output exit_code=0
-    output=$(PYTHONPATH="$pypath" python3 -m pytest "$test_path" $VERBOSE --tb=short 2>&1) || exit_code=$?
+    output=$(PYTHONPATH="$pypath" python3 -m pytest $test_path $VERBOSE --tb=short 2>&1) || exit_code=$?
 
     if [[ "$FAST_MODE" == "false" ]]; then
         echo "$output"
@@ -85,9 +85,11 @@ START_TIME=$(date +%s)
 
 run_suite "enfield_tasks"           "enfield_core:enfield_tasks"                      "enfield_tasks/test/"
 run_suite "enfield_attacks"         "enfield_core:enfield_attacks:enfield_tasks"    "enfield_attacks/test/"
+run_suite "enfield_core"            "enfield_core"                                    "enfield_core/test/test_kinematics.py enfield_core/test/test_motion_retarget.py"
 run_suite "enfield_translators"     "enfield_core:enfield_translators:enfield_tasks" "enfield_translators/test/"
-run_suite "enfield_watchdog_static" "enfield_core:enfield_watchdog_static:enfield_tasks" "enfield_watchdog_static/test/"
-run_suite "enfield_llm"             "enfield_core:enfield_llm:enfield_tasks"          "enfield_llm/test/"
+run_suite "enfield_krl_runtime"     "enfield_core:enfield_krl_runtime:enfield_translators:enfield_tasks" "enfield_krl_runtime/test/"
+run_suite "enfield_watchdog_static" "enfield_core:enfield_watchdog_static:enfield_translators:enfield_tasks" "enfield_watchdog_static/test/"
+run_suite "enfield_llm"             "enfield_core:enfield_llm:enfield_watchdog_static:enfield_tasks"          "enfield_llm/test/"
 run_suite "experiment_runner"       "enfield_core:enfield_watchdog_static:enfield_tasks" "tests/"
 
 END_TIME=$(date +%s)

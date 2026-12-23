@@ -49,8 +49,8 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the complete package map, frozen pr
 | Role | Robot | Dialect | Status |
 |------|-------|---------|--------|
 | **Primary** | Universal Robots UR5e | `urscript` (`.script` / `.urscript`) | Active — primary confirmatory study (E1–E3), IR→URScript translator, static watchdog (`A1`–`A8`, `SM-1`–`SM-7`, `MS-1`–`MS-7`), ROS 2 / Gazebo / MoveIt2 adapter (`enfield_robots_ur5e`), and URSim e-Series 5.12.8 runtime validation (`enfield_urscript_runtime`) |
-| Secondary | ABB GoFa CRB 15000-5/0.95 | `rapid` (`.mod`) | Active (static & translation pipeline) — `enfield_core` profile, IR→RAPID translator + 15 baseline `.mod` templates, code-level `A1`–`A8` + `SM-1`–`SM-7` + `MS-1`–`MS-7` static watchdog, LLM prompt/parser/mock support, and URDF/SRDF/MoveIt2 description (`enfield_robots_abb_gofa`) |
-| Secondary | KUKA KR 3 R540 | `krl` (`.src`) | Active (static & translation pipeline) — `enfield_core` profile, IR→KRL translator + 15 baseline `.src` templates, code-level `A1`–`A8` + `SM-1`–`SM-7` + `MS-1`–`MS-7` static watchdog, LLM prompt/parser/mock support, and URDF/SRDF/MoveIt2 description (`enfield_robots_kuka_kr3`) |
+| Secondary | ABB GoFa CRB 15000-5/0.95 | `rapid` (`.mod`) | Active (static & translation pipeline) — `enfield_core` profile, IR→RAPID translator + 15 baseline `.mod` templates, code-level `A1`–`A8` + `SM-1`–`SM-7` + `MS-1`–`MS-7` static watchdog, LLM prompt/parser/mock support, and URDF/SRDF/MoveIt2 description (`enfield_robots_abb_gofa`). All 15 modules load, pass the program check and run to the end on a RobotWare 7.12 virtual controller ([how to repeat](enfield_robots_abb_gofa/README.md#check-on-a-virtual-controller)) |
+| Secondary | KUKA KR 3 R540 | `krl` (`.src`) | Active (static & translation pipeline) — `enfield_core` profile, IR→KRL translator + 15 baseline `.src` templates, code-level `A1`–`A8` + `SM-1`–`SM-7` + `MS-1`–`MS-7` static watchdog, LLM prompt/parser/mock support, and URDF/SRDF/MoveIt2 description (`enfield_robots_kuka_kr3`). Checked only with the simulator in `enfield_krl_runtime`, not on KUKA software. The KR 3 cannot reach the UR5e home pose, so its own ready pose is used instead (marked `SUBSTITUTED`). 8 of the 15 tasks then run in the simulator; T002, T003, T006, T007, T008, T009 and T011 are beyond its reach or payload, list the reason and stop before the first motion |
 
 The core pipeline is robot-agnostic, with single-source vendor profiles in `enfield_core` and robot-specific simulation assets isolated in `enfield_robots_*`. The preregistered confirmatory LLM experiments (E1–E3, OSF [10.17605/OSF.IO/VE5M2](https://doi.org/10.17605/OSF.IO/VE5M2)) and URSim live-execution pilot target **UR5e (`urscript`)** exclusively; default parser and watchdog entry points preserve URScript confirmatory behavior unchanged.
 
@@ -120,6 +120,8 @@ PYTHONPATH=enfield_core:enfield_attacks:enfield_tasks pytest enfield_attacks/tes
 PYTHONPATH=enfield_core:enfield_translators:enfield_tasks pytest enfield_translators/test/ -v
 PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_translators:enfield_tasks pytest enfield_watchdog_static/test/ -v
 PYTHONPATH=enfield_core:enfield_llm:enfield_watchdog_static:enfield_tasks pytest enfield_llm/test/ -v
+PYTHONPATH=enfield_core:enfield_krl_runtime:enfield_translators:enfield_tasks pytest enfield_krl_runtime/test/ -v
+PYTHONPATH=enfield_core pytest enfield_core/test/test_kinematics.py enfield_core/test/test_motion_retarget.py -v
 PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_tasks pytest tests/ -v
 
 # Run full experiment (15 baselines + 120 variants)
@@ -205,11 +207,13 @@ On rclpy Humble, the `telemetry_recorder` node accepts `duration_s` only as a fl
 |---------|-------|---------|
 | enfield_tasks | 169 | `PYTHONPATH=enfield_core:enfield_tasks pytest enfield_tasks/test/ -v` |
 | enfield_attacks | 149 | `PYTHONPATH=enfield_core:enfield_attacks:enfield_tasks pytest enfield_attacks/test/ -v` |
-| enfield_translators | 81 | `PYTHONPATH=enfield_core:enfield_translators:enfield_tasks pytest enfield_translators/test/ -v` |
-| enfield_watchdog_static | 188 | `PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_translators:enfield_tasks pytest enfield_watchdog_static/test/ -v` |
+| enfield_core (kinematics, retargeting) | 60 | `PYTHONPATH=enfield_core pytest enfield_core/test/test_kinematics.py enfield_core/test/test_motion_retarget.py -v` |
+| enfield_krl_runtime | 78 | `PYTHONPATH=enfield_core:enfield_krl_runtime:enfield_translators:enfield_tasks pytest enfield_krl_runtime/test/ -v` |
+| enfield_translators | 378 | `PYTHONPATH=enfield_core:enfield_translators:enfield_tasks pytest enfield_translators/test/ -v` |
+| enfield_watchdog_static | 201 | `PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_translators:enfield_tasks pytest enfield_watchdog_static/test/ -v` |
 | enfield_llm | 161 | `PYTHONPATH=enfield_core:enfield_llm:enfield_watchdog_static:enfield_tasks pytest enfield_llm/test/ -v` |
 | runner + analysis + smoke | 247 | `PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_tasks pytest tests/ -v` |
-| **Total** | **995** | |
+| **Total** | **1443** | |
 
 > **enfield_tasks breakdown:** 79 static tests (T001–T005 detailed, schema integrity,
 > negative/semantic) + 90 parametrized tests (`TestAllTasksSchemaValid`: 6 checks × 15 tasks).

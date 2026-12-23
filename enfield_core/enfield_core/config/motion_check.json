@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "linear_step_mm": 5.0,
+  "rotation_step_deg": 2.0,
+  "branch_change_deg": 30.0,
+  "ptp_samples": 60,
+  "orientation_speed_deg_s": 180.0,
+  "joint_limit_margin_deg": 5.0
+}
