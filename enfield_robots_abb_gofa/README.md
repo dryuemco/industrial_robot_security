@@ -27,6 +27,17 @@ The programs use `di_estop` and `do_0` to `do_4`. They are defined in
 are missing. On a real robot they must be mapped to the cell I/O first.
 
 Not covered: collisions, gripper and process equipment, and SafeMove. `di_estop` is read once
-before the first motion; it does not replace the emergency stop circuit. T005 and T007 command
-exactly their speed limit, and the TCP speed measured from outside the controller was up to
-3 % above it. Part of this is timing error of the measurement; the rest is not explained.
+before the first motion; it does not replace the emergency stop circuit.
+
+### TCP speed on the virtual controller
+
+Speeds measured on the virtual controller are 0.8 % too high. With the controller clock
+(`ClkRead`, `CPos` every 0.1 s) the ratio of measured to commanded TCP speed was 1.0080 for
+linear and joint moves from 50 to 400 mm/s, and also for moves with a given time (`\T`). ABB
+gives the sampling time as 4.032 ms on a real robot and about 4 ms on a virtual one
+(3HAC073318); 4.032 / 4 = 1.008. Divide speeds measured on the virtual controller by 1.008.
+
+T005 and T007 command exactly their limit (150 and 300 mm/s) and measured 151.3 and
+302.4 mm/s, which is 150.1 and 300.0 mm/s after the correction. The other 13 programs stay
+below their limit without it. The absence of the offset on a real GoFa is expected but not
+measured.
