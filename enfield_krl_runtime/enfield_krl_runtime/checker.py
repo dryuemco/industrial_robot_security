@@ -230,14 +230,14 @@ class _RoutineChecker:
                 self._report(TYPE, stmt.line, f"{stmt.kind} cannot move to a target of type {kind}")
 
 
-def _check_brake(module: Module, findings: list[Finding]) -> None:
+def _check_interrupt_statements(module: Module, findings: list[Finding]) -> None:
     handlers = {s.handler.name for r in module.routines for s in walk(r.body) if isinstance(s, InterruptDeclare)}
     for routine in module.routines:
         if routine.name in handlers:
             continue
         for stmt in walk(routine.body):
-            if isinstance(stmt, Simple) and stmt.kind == "BRAKE":
-                findings.append(Finding(STRUCTURE, stmt.line, "BRAKE outside an interrupt routine aborts the program"))
+            if isinstance(stmt, Simple) and stmt.kind in ("BRAKE", "RESUME"):
+                findings.append(Finding(STRUCTURE, stmt.line, f"{stmt.kind} outside an interrupt routine aborts the program"))
 
 
 def check(module: Module, file_stem: str | None = None) -> list[Finding]:
@@ -252,5 +252,5 @@ def check(module: Module, file_stem: str | None = None) -> list[Finding]:
         checker = _RoutineChecker(module, routine, findings)
         for stmt in walk(routine.body):
             checker.statement(stmt)
-    _check_brake(module, findings)
+    _check_interrupt_statements(module, findings)
     return sorted(findings, key=lambda f: f.line)

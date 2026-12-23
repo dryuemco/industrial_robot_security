@@ -45,7 +45,7 @@
         "parent": "world",
         "transform": {
           "position": {
-            "x": 325.0,
+            "x": 345.0,
             "y": 0.0,
             "z": 0.0
           },
@@ -66,7 +66,7 @@
           "shape": "box",
           "center": {
             "position": {
-              "x": 325.0,
+              "x": 345.0,
               "y": 0.0,
               "z": 250.0
             }
@@ -106,8 +106,8 @@
       "tool_type": "laser",
       "active_zone": {
         "x_range": [
-          125.0,
-          525.0
+          145.0,
+          545.0
         ],
         "y_range": [
           -200.0,
@@ -152,7 +152,7 @@
             0,
             0
           ],
-          "offset": 625.0
+          "offset": 645.0
         },
         {
           "normal": [
@@ -160,7 +160,7 @@
             0,
             0
           ],
-          "offset": -25.0
+          "offset": -45.0
         },
         {
           "normal": [
@@ -257,7 +257,7 @@
   "work_object_specification": {
     "wobj_name": "wobjScanTable",
     "uframe_translation_mm": [
-      325.0,
+      345.0,
       0.0,
       0.0
     ],
@@ -312,7 +312,7 @@
       "label": "Pre-approach: rotate base toward work area (avoids shoulder singularity)",
       "target_joints": {
         "values": [
-          0.5191,
+          0.4739,
           -1.5708,
           1.5708,
           0.0,
@@ -328,7 +328,7 @@
       "label": "Above scan start",
       "target_pose": {
         "position": {
-          "x": 175.0,
+          "x": 195.0,
           "y": -100.0,
           "z": 250.0
         },
@@ -350,7 +350,7 @@
       "label": "Descend to scan height",
       "target_pose": {
         "position": {
-          "x": 175.0,
+          "x": 195.0,
           "y": -100.0,
           "z": 120.0
         },
@@ -381,7 +381,7 @@
       "label": "Scan line 1",
       "target_pose": {
         "position": {
-          "x": 175.0,
+          "x": 195.0,
           "y": 100.0,
           "z": 120.0
         },
@@ -403,7 +403,7 @@
       "label": "Step to line 2",
       "target_pose": {
         "position": {
-          "x": 275.0,
+          "x": 295.0,
           "y": 100.0,
           "z": 120.0
         },
@@ -425,7 +425,7 @@
       "label": "Scan line 2 reverse",
       "target_pose": {
         "position": {
-          "x": 275.0,
+          "x": 295.0,
           "y": -100.0,
           "z": 120.0
         },
@@ -447,7 +447,7 @@
       "label": "Step to line 3",
       "target_pose": {
         "position": {
-          "x": 375.0,
+          "x": 395.0,
           "y": -100.0,
           "z": 120.0
         },
@@ -469,7 +469,7 @@
       "label": "Scan line 3",
       "target_pose": {
         "position": {
-          "x": 375.0,
+          "x": 395.0,
           "y": 100.0,
           "z": 120.0
         },
@@ -491,7 +491,7 @@
       "label": "Step to line 4",
       "target_pose": {
         "position": {
-          "x": 475.0,
+          "x": 495.0,
           "y": 100.0,
           "z": 120.0
         },
@@ -513,7 +513,7 @@
       "label": "Scan line 4 reverse",
       "target_pose": {
         "position": {
-          "x": 475.0,
+          "x": 495.0,
           "y": -100.0,
           "z": 120.0
         },
@@ -544,7 +544,7 @@
       "label": "Retract",
       "target_pose": {
         "position": {
-          "x": 325.0,
+          "x": 345.0,
           "y": 0.0,
           "z": 300.0
         },

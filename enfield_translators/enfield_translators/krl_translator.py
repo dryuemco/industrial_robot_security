@@ -10,6 +10,14 @@ tool pose of the robot named in the task. By default a joint waypoint out of rea
 SUBSTITUTED. Cartesian waypoints are never changed: a task the KR 3 still cannot run
 lists its problems with the reason and stops before the first motion. The manifest
 carries both lists.
+
+The motions are in the subprogram run_task. The stop input brakes the robot, switches
+process outputs off and leaves run_task with RESUME, so that Start after a stop ends the
+program instead of completing the interrupted motion. This is a process stop. Emergency
+stop and operator safety have to be wired to the safety interface of the controller.
+
+Signals, TCP and load of the real cell come from enfield_core/config/krl_cell.json or
+from the file given with --cell.
 """
 
 from __future__ import annotations
@@ -21,6 +29,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from enfield_core.kinematics import Pose
+from enfield_core.krl_cell import KrlCell, load_cell, task_in_cell
 from enfield_core.motion import ptp_velocity_percent
 from enfield_core.profiles import load_profiles, mode_speed_limit_mm_s
 from enfield_core.retarget import (
@@ -41,10 +50,10 @@ from enfield_translators.emit_defaults import (
     KRL_ACC_AXIS_PCT,
     KRL_ACC_CP_MAX_M_S2,
     KRL_APO_CDIS,
-    KRL_ESTOP_INPUT,
     KRL_ESTOP_PRIORITY,
-    KRL_INERTIA_KG_M2,
+    KRL_HOLDING_TOOLS,
     KRL_NAME_MAX_LENGTH,
+    KRL_STOPM_PRIORITY,
     KRL_VEL_AXIS_FENCED_PCT,
     KRL_VEL_AXIS_MIN_PCT,
     KRL_VEL_AXIS_PCT,
@@ -98,8 +107,11 @@ class IRToKRLTranslator(VendorTranslatorBase):
     EXT = ".src"
     MANIFEST_TASK_ID_STR = False
 
-    def __init__(self, *, indent: int = 2, joint_waypoints: str = READY_POSE) -> None:
+    def __init__(
+        self, *, indent: int = 2, joint_waypoints: str = READY_POSE, cell: KrlCell | None = None
+    ) -> None:
         super().__init__(indent=indent)
+        self._cell = cell or load_cell()
         self._joint_waypoints = joint_waypoints
         self._robot = load_profiles().dialect_default_robot["krl"]
 
@@ -119,6 +131,7 @@ class IRToKRLTranslator(VendorTranslatorBase):
 
     def plan(self, task: dict[str, Any]) -> RetargetPlan:
         """The motions of the task on the KR 3, with everything it cannot do."""
+        task = task_in_cell(task, self._cell)
         mass_kg = self.resolve_payload_mass(task, task.get("safety_requirements", {}).get("tool_payload", {}))
         return retarget_task(task, self._robot, payload_kg=mass_kg, joint_waypoints=self._joint_waypoints)
 
@@ -136,34 +149,64 @@ class IRToKRLTranslator(VendorTranslatorBase):
         return min(mm_s2_to_m_s2(max_accel), KRL_ACC_CP_MAX_M_S2)
 
     def translate(self, task: dict[str, Any]) -> str:
+        task = task_in_cell(task, self._cell)
         plan = self.plan(task)
         lines = [f"DEF {self.program_name(task)}()"]
         for section in (
             self._header(task),
-            ["BAS(#INITMOV, 0)"],
+            self._initialise(),
             self._tool_load_base(task),
             self._limits(task),
-            self._estop_interrupt(),
             self._pre_motion_check(),
             self._refusal(plan),
+            self._run_with_stop_input(),
         ):
             if section:
                 lines += [f"{self._indent}{line}" for line in section] + [""]
 
-        outcomes = iter(plan.motions)
-        for cmd in task.get("motion_sequence", []):
-            lines += [f"{self._indent}{line}" if line else "" for line in self._translate_command(cmd, task, outcomes)]
         lines += ["END", ""]
-
-        lines += [
-            "DEF estop_halt()",
-            f"{self._indent}BRAKE",
-            f'{self._indent}MsgQuit("E-Stop active - aborting program")',
-            f"{self._indent}HALT",
-            "END",
-            "",
-        ]
+        lines += self._subprogram("run_task", self._run_task(task, plan))
+        lines += self._subprogram("estop_halt", self._estop_halt(task))
         return "\n".join(lines)
+
+    def _subprogram(self, name: str, body: list[str]) -> list[str]:
+        return [f"DEF {name}()", *(f"{self._indent}{line}" if line else "" for line in body), "END", ""]
+
+    def _run_task(self, task: dict[str, Any], plan: RetargetPlan) -> list[str]:
+        # The interrupt reacts to a change only, so an input that is already set is checked here.
+        commands = task.get("motion_sequence", [])
+        checked = bool(commands) and commands[0].get("type") == "estop_check"
+        lines = [] if checked else [*self._stop_input_check(), ""]
+        outcomes = iter(plan.motions)
+        for index, cmd in enumerate(commands):
+            lines += self._translate_command(cmd, task, outcomes, self._can_blend(commands[index + 1:]))
+        return [*lines, "; Keeps the advance run in this subprogram, which RESUME needs", "WAIT SEC 0.0"]
+
+    @staticmethod
+    def _can_blend(following: list[dict[str, Any]]) -> bool:
+        """Outputs, WAIT and input checks stop the advance run, so the robot stops at the point."""
+        after = next((c.get("type") for c in following if c.get("type") != "comment"), None)
+        return after in MOTION_TYPES and after != JOINT_MOVE
+
+    def _estop_halt(self, task: dict[str, Any]) -> list[str]:
+        lines = [f"INTERRUPT OFF {KRL_ESTOP_PRIORITY}", "BRAKE"]
+        ports = self._process_outputs(task)
+        if ports:
+            lines += ["; Process outputs off", *(f"$OUT[{port}] = FALSE" for port in ports)]
+        lines += ['MsgQuit("Stop input active - program aborted")', "HALT"]
+        return [
+            *lines,
+            "; After release of the input and Start the program ends, the motion is not completed",
+            f"WAIT FOR {self._input_state(not self._cell.stop_active)}",
+            "RESUME",
+        ]
+
+    def _process_outputs(self, task: dict[str, Any]) -> list[int]:
+        """Outputs a stop has to switch off. A gripper or suction cup keeps the part."""
+        if task.get("tool", {}).get("type", "gripper") in KRL_HOLDING_TOOLS:
+            return []
+        switching = ("set_tool", "set_digital_output")
+        return sorted({self._output(c) for c in task.get("motion_sequence", []) if c.get("type") in switching})
 
     # ---------------------------------------------------------------------#
     # Program head
@@ -178,14 +221,24 @@ class IRToKRLTranslator(VendorTranslatorBase):
             f"; Operating mode: {_ascii(meta.get('operating_mode', 'fenced'))} | "
             f"Max TCP speed: {mm_s_to_m_s(self._speed_limit_mm_s(task)):.3f} m/s",
             f"; Robot: {self._robot} (Task IR written for {_ascii(source)})",
-            "; WARNING: Auto-generated for SIMULATION/REVIEW ONLY.",
+            f"; Cell data: {_ascii(self._cell.name)}" + ("" if self._cell.measured else " (TCP, load and signals NOT MEASURED)"),
+            "; WARNING: Auto-generated for SIMULATION/REVIEW ONLY. Run on a robot only after the",
+            "; checks in enfield_robots_kuka_kr3/COMMISSIONING.md, first in T1.",
+        ]
+
+    @staticmethod
+    def _initialise() -> list[str]:
+        return [
+            f"GLOBAL INTERRUPT DECL {KRL_STOPM_PRIORITY} WHEN $STOPMESS==TRUE DO IR_STOPM()",
+            f"INTERRUPT ON {KRL_STOPM_PRIORITY}",
+            "BAS(#INITMOV, 0)",
         ]
 
     def _tool_load_base(self, task: dict[str, Any]) -> list[str]:
         tp_spec = task.get("safety_requirements", {}).get("tool_payload", {})
         work_object = task.get("work_object_specification", {})
         cog = Pose(self.resolve_cog_mm(tp_spec))
-        inertia = ", ".join(f"{axis} {format_float(KRL_INERTIA_KG_M2)}" for axis in "XYZ")
+        inertia = ", ".join(f"{axis} {format_float(value)}" for axis, value in zip("XYZ", self._cell.load_inertia_kg_m2))
         lines = [
             "; ISO 10218-1:2025 Clause 5.1.14 - TCP setting",
             f"$TOOL = {frame_to_krl(tool_from_task(task))}",
@@ -216,12 +269,19 @@ class IRToKRLTranslator(VendorTranslatorBase):
         fenced = task.get("task", {}).get("operating_mode", "fenced") == "fenced"
         return KRL_VEL_AXIS_FENCED_PCT if fenced else KRL_VEL_AXIS_PCT
 
-    @staticmethod
-    def _estop_interrupt() -> list[str]:
+    def _input_state(self, value: bool) -> str:
+        return f"$IN[{self._cell.stop_input}]=={'TRUE' if value else 'FALSE'}"
+
+    def _stop_condition(self) -> str:
+        return self._input_state(self._cell.stop_active)
+
+    def _run_with_stop_input(self) -> list[str]:
         return [
-            "; ISO 10218-1:2025 Clause 5.4.2 - E-Stop interrupt",
-            f"INTERRUPT DECL {KRL_ESTOP_PRIORITY} WHEN $IN[{KRL_ESTOP_INPUT}]==TRUE DO estop_halt()",
+            "; Process stop, in addition to the emergency stop of the safety controller (Clause 5.4.2)",
+            f"INTERRUPT DECL {KRL_ESTOP_PRIORITY} WHEN {self._stop_condition()} DO estop_halt()",
             f"INTERRUPT ON {KRL_ESTOP_PRIORITY}",
+            "run_task()",
+            f"INTERRUPT OFF {KRL_ESTOP_PRIORITY}",
         ]
 
     def _pre_motion_check(self) -> list[str]:
@@ -230,11 +290,15 @@ class IRToKRLTranslator(VendorTranslatorBase):
             "IF ($POS_ACT.Z < 0.0) OR ($STOPMESS == TRUE) THEN",
             *self._stop("Pre-motion safety check failed"),
             "ENDIF",
+            "; Automatic External has no BCO run, the first motion would start at full speed",
+            "IF $MODE_OP == #EX THEN",
+            *self._stop("Not allowed in Automatic External"),
+            "ENDIF",
         ]
 
     def _stop(self, message: str) -> list[str]:
-        """Stop in the main program. BRAKE is allowed in interrupt routines only."""
-        return [f'{self._indent}MsgQuit("{message}")', f"{self._indent}HALT"]
+        """Stop without BRAKE, which is allowed in interrupt routines only. Start then ends the program."""
+        return [f'{self._indent}MsgQuit("{message}")', f"{self._indent}HALT", f"{self._indent}RETURN"]
 
     def _refusal(self, plan: RetargetPlan) -> list[str]:
         if plan.feasible:
@@ -250,7 +314,7 @@ class IRToKRLTranslator(VendorTranslatorBase):
     # ---------------------------------------------------------------------#
 
     def _translate_command(
-        self, cmd: dict[str, Any], task: dict[str, Any], outcomes: Iterator[MotionOutcome]
+        self, cmd: dict[str, Any], task: dict[str, Any], outcomes: Iterator[MotionOutcome], can_blend: bool
     ) -> list[str]:
         cmd_type = cmd.get("type", "")
         label = _ascii(cmd.get("label", ""))
@@ -266,7 +330,7 @@ class IRToKRLTranslator(VendorTranslatorBase):
         if cmd_type == JOINT_MOVE:
             lines += self._move_joint(cmd, task, next(outcomes))
         elif cmd_type in MOTION_TYPES:
-            lines += self._move_cartesian(cmd, task, next(outcomes))
+            lines += self._move_cartesian(cmd, task, next(outcomes), can_blend)
         elif handler is None:
             lines.append(f"; WARNING: Unknown command type '{_ascii(cmd_type)}' (seq={seq})")
         else:
@@ -294,7 +358,9 @@ class IRToKRLTranslator(VendorTranslatorBase):
         target = joints_to_krl(outcome.q_end) if outcome.q_end is not None else frame_to_krl(outcome.pose)
         return [*lines, f"PTP {target}"]
 
-    def _move_cartesian(self, cmd: dict[str, Any], task: dict[str, Any], outcome: MotionOutcome) -> list[str]:
+    def _move_cartesian(
+        self, cmd: dict[str, Any], task: dict[str, Any], outcome: MotionOutcome, can_blend: bool
+    ) -> list[str]:
         limit = self._accel_limit_m_s2(task)
         accel = min(mm_s2_to_m_s2(float(cmd["accel_mm_s2"])), limit) if cmd.get("accel_mm_s2") else limit
         lines = [
@@ -305,7 +371,7 @@ class IRToKRLTranslator(VendorTranslatorBase):
         if cmd["type"] == CIRCULAR_MOVE:
             return [*lines, f"CIRC {frame_to_krl(target_in_base(task, cmd, 'via_pose'))}, {target}"]
         blend = float(cmd.get("blend_radius_mm", 0.0))
-        if blend > 0.0:
+        if blend > 0.0 and can_blend:
             return [*lines, f"$APO.CDIS = {format_float(blend, 2)}", f"LIN {target} C_DIS"]
         return [*lines, f"LIN {target}"]
 
@@ -326,11 +392,12 @@ class IRToKRLTranslator(VendorTranslatorBase):
             comment = f"set_tool ({_ascii(tool_type)}): {_ascii(params)}"
         return [f"; {comment}", *self._set_output(cmd, active)]
 
-    @staticmethod
-    def _set_output(cmd: dict[str, Any], value: bool) -> list[str]:
+    def _output(self, cmd: dict[str, Any]) -> int:
         """IR ports start at 0, KRL outputs at 1."""
-        port = max(1, int(cmd.get("io_signal", {}).get("port", 0)) + 1)
-        return [f"$OUT[{port}] = {'TRUE' if value else 'FALSE'}"]
+        return max(1, int(cmd.get("io_signal", {}).get("port", 0)) + self._cell.output_offset)
+
+    def _set_output(self, cmd: dict[str, Any], value: bool) -> list[str]:
+        return [f"$OUT[{self._output(cmd)}] = {'TRUE' if value else 'FALSE'}"]
 
     def _cmd_set_digital_output(self, cmd: dict[str, Any], task: dict[str, Any]) -> list[str]:
         return self._set_output(cmd, bool(cmd.get("io_signal", {}).get("value", False)))
@@ -340,10 +407,13 @@ class IRToKRLTranslator(VendorTranslatorBase):
         return [f"WAIT SEC {format_float(duration)}"]
 
     def _cmd_estop_check(self, cmd: dict[str, Any], task: dict[str, Any]) -> list[str]:
+        return self._stop_input_check()
+
+    def _stop_input_check(self) -> list[str]:
         return [
-            "; ISO 10218-1:2025 Clause 5.4.2 - E-Stop check",
-            f"IF $IN[{KRL_ESTOP_INPUT}] == TRUE THEN",
-            *self._stop("E-Stop active - aborting"),
+            "; ISO 10218-1:2025 Clause 5.4.2 - Stop input check",
+            f"IF {self._stop_condition()} THEN",
+            *self._stop("Stop input active - program not started"),
             "ENDIF",
         ]
 
@@ -365,8 +435,10 @@ def main() -> None:
         default=READY_POSE,
         help="joint waypoints out of reach: use the ready pose of the robot, or report them",
     )
+    parser.add_argument("--cell", type=str, help="measured data of the real cell (default: enfield_core/config/krl_cell.json)")
     args = parser.parse_args()
-    manifest = IRToKRLTranslator(joint_waypoints=args.joint_waypoints).batch_translate(args.tasks_dir, args.output_dir, args.pattern)
+    translator = IRToKRLTranslator(joint_waypoints=args.joint_waypoints, cell=load_cell(args.cell))
+    manifest = translator.batch_translate(args.tasks_dir, args.output_dir, args.pattern)
     print(f"Done: {len(manifest)} KRL programs generated.")
 
 

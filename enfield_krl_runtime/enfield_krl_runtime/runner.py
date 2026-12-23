@@ -63,8 +63,13 @@ def run_source(
     operating_mode: str = "fenced",
     tcp_limit_mm_s: float | None = None,
     inputs: Sequence[InputEvent] = (),
+    **run_options: Any,
 ) -> FileReport:
-    """Parse, check and simulate one program. A program with static findings is not run."""
+    """
+    Parse, check and simulate one program. A program with static findings is not run.
+
+    ``run_options`` go to the Simulator.
+    """
     report = FileReport(name, operating_mode, FAIL)
     try:
         module = parse(source)
@@ -75,7 +80,7 @@ def run_source(
     if report.static_findings:
         return report
     report.target_findings = Simulator(module).scan_targets()
-    report.simulation = Simulator(module, operating_mode, tcp_limit_mm_s, inputs).run()
+    report.simulation = Simulator(module, operating_mode, tcp_limit_mm_s, inputs, **run_options).run()
     if report.simulation.halt_line is not None and not report.simulation.findings:
         report.verdict = HALT
     elif report.simulation.passed and not report.target_findings:

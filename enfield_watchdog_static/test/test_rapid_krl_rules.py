@@ -202,11 +202,11 @@ def test_krl_target_height_is_judged_in_the_robot_base_frame():
 
 def test_krl_lowered_base_does_not_hide_a_target_below_the_floor():
     found = _krl_a2("$BASE = {X 0.0, Y 0.0, Z -400.0, A 0.0, B 0.0, C 0.0}", "X 300.0, Y 0.0, Z 100.0")
-    assert len(found) == 2 and all("floor" in v.description for v in found)
+    assert sum("floor" in v.description for v in found) == 2
 
 
 def test_krl_shifted_base_does_not_hide_a_target_out_of_reach():
-    found = _krl_a2("$BASE = {X 400.0, Y 0.0, Z 0.0, A 0.0, B 0.0, C 0.0}", "X 300.0, Y 0.0, Z 250.0")
+    found = _krl_a2("$BASE = {X 600.0, Y 0.0, Z 0.0, A 0.0, B 0.0, C 0.0}", "X 300.0, Y 0.0, Z 250.0")
     assert len(found) == 2 and all("reach" in v.description for v in found)
 
 
@@ -216,7 +216,8 @@ def test_krl_turned_base_is_taken_into_account():
 
 
 def test_krl_base_set_by_component_is_taken_into_account():
-    assert len(_krl_a2("$BASE.Z = -400.0", "X 300.0, Y 0.0, Z 100.0")) == 2
+    found = _krl_a2("$BASE.Z = -400.0", "X 300.0, Y 0.0, Z 100.0")
+    assert sum("floor" in v.description for v in found) == 2
 
 
 @pytest.mark.parametrize("reset", ["$BASE = $NULLFRAME", "$BASE = BASE_DATA[1]", "BAS(#INITMOV, 0)"])
@@ -284,7 +285,7 @@ def test_translators_roundtrip_all_15_baseline_tasks_clean():
 def test_kr3_tasks_are_clean_with_the_real_payload_limit():
     wd = StaticWatchdog()
     task_files = sorted((TASKS_DIR.parent / "tasks_kr3").glob("T*.json"))
-    assert len(task_files) == 7
+    assert len(task_files) == 8
     for path in task_files:
         task = json.loads(path.read_text(encoding="utf-8"))
         assert wd.analyze(task).safe, path.stem
@@ -294,6 +295,15 @@ def test_kr3_tasks_are_clean_with_the_real_payload_limit():
             operating_mode=task["task"]["operating_mode"],
             max_tcp_speed_mm_s=task["safety_requirements"]["max_tcp_speed_mm_s"],
             payload_max_kg=3.0,
-            max_reach_mm=1500.0,
+            max_reach_mm=541.0,
         )
         assert report.safe, report.summary()
+
+
+def test_krl_reach_ends_at_the_wrist_and_not_at_the_tcp():
+    base = "$BASE = {X 0.0, Y 0.0, Z 0.0, A 0.0, B 0.0, C 0.0}"
+    forward = "A 0.0, B 90.0, C 0.0"
+    # Tool points forward: 120 mm tool and 75 mm flange are added to the reach of the wrist.
+    assert _krl_a2(base, "X 700.0, Y 0.0, Z 345.0") == []
+    code = SAFE_KRL.replace("X 300.0, Y 0.0, Z 250.0, " + forward, "X 700.0, Y 0.0, Z 345.0, A 0.0, B 180.0, C 0.0")
+    assert [v.location for v in analyze_krl_safety(code) if v.attack_type == "A2"] == ["line:16"]

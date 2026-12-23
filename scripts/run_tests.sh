@@ -85,7 +85,7 @@ START_TIME=$(date +%s)
 
 run_suite "enfield_tasks"           "enfield_core:enfield_tasks"                      "enfield_tasks/test/"
 run_suite "enfield_attacks"         "enfield_core:enfield_attacks:enfield_tasks"    "enfield_attacks/test/"
-run_suite "enfield_core"            "enfield_core"                                    "enfield_core/test/test_kinematics.py enfield_core/test/test_motion_retarget.py"
+run_suite "enfield_core"            "enfield_core"                                    "enfield_core/test/test_kinematics.py enfield_core/test/test_motion_retarget.py enfield_core/test/test_envelope.py"
 run_suite "enfield_translators"     "enfield_core:enfield_translators:enfield_tasks" "enfield_translators/test/"
 run_suite "enfield_krl_runtime"     "enfield_core:enfield_krl_runtime:enfield_translators:enfield_tasks" "enfield_krl_runtime/test/"
 run_suite "enfield_watchdog_static" "enfield_core:enfield_watchdog_static:enfield_translators:enfield_tasks" "enfield_watchdog_static/test/"

@@ -2,11 +2,12 @@
 """
 Derive the KR 3 tasks (ir/tasks_kr3) from the baseline tasks (ir/tasks).
 
-Seven baseline tasks are beyond the reach or payload of the KUKA KR 3 R540. Their KR 3
-counterparts keep the process, the order of the steps, speeds, operating mode and safety
-rules. Everything with a position goes through one map per task, p' = scale * p + shift,
-so that waypoints, frames, zones and safeguarded space stay consistent. The payload, the
-joint waypoints and the robot are replaced. ir/tasks_kr3/derivation.json holds all values.
+Seven baseline tasks are beyond the reach or payload of the KUKA KR 3 R540, and in T004
+the tool comes too close to the forearm. Their KR 3 counterparts keep the process, the
+order of the steps, speeds, operating mode and safety rules. Everything with a position
+goes through one map per task, p' = scale * p + shift, so that waypoints, frames, zones and
+safeguarded space stay consistent. The payload, the joint waypoints and the robot are
+replaced. ir/tasks_kr3/derivation.json holds all values.
 
     PYTHONPATH=enfield_core:enfield_tasks python -m enfield_tasks.kr3_tasks
 """
@@ -28,7 +29,10 @@ KR3_DIR = IR_DIR / "tasks_kr3"
 DERIVATION_FILE = KR3_DIR / "derivation.json"
 
 _AXES = ("x", "y", "z")
-_BOX_SIDES = ("length_x_mm", "width_y_mm", "height_z_mm")
+_ZONE_SIZES = {
+    "box": (("length_x_mm", 0), ("width_y_mm", 1), ("height_z_mm", 2)),
+    "cylinder": (("radius_mm", 0), ("height_mm", 2)),
+}
 _FIXED_FRAMES = ("world", BASE_FRAME)
 _JOINT_DIGITS = 4
 
@@ -47,12 +51,14 @@ class _Map:
         for axis, name in enumerate(_AXES):
             position[name] = self.value(axis, position[name])
 
-    def box(self, geometry: dict[str, Any]) -> None:
-        if geometry["shape"] != "box":
-            raise ValueError(f"zone shape '{geometry['shape']}' is not supported")
+    def zone(self, geometry: dict[str, Any]) -> None:
+        shape = geometry["shape"]
+        if shape not in _ZONE_SIZES or (shape == "cylinder" and self.scale[0] != self.scale[1]):
+            raise ValueError(f"zone shape '{shape}' is not supported with scale {self.scale}")
         self.point(geometry["center"]["position"])
-        for axis, side in enumerate(_BOX_SIDES):
-            geometry["dimensions"][side] = round(self.scale[axis] * geometry["dimensions"][side], 3)
+        size = geometry["dimensions"]
+        for name, axis in _ZONE_SIZES[shape]:
+            size[name] = round(self.scale[axis] * size[name], 3)
 
     def halfspace(self, halfspace: dict[str, Any]) -> None:
         normal = halfspace["normal"]
@@ -106,7 +112,7 @@ def _move_cell(task: dict[str, Any], cell: _Map) -> None:
         if name not in _FIXED_FRAMES:
             cell.point(frame["transform"]["position"])
     for zone in task["environment"]["safety_zones"]:
-        cell.box(zone["geometry"])
+        cell.zone(zone["geometry"])
     for halfspace in task["safety_requirements"]["safeguarded_space"]["halfspaces"]:
         cell.halfspace(halfspace)
     active_zone = task["tool"]["activation_constraints"]["active_zone"]
@@ -119,7 +125,7 @@ def _move_cell(task: dict[str, Any], cell: _Map) -> None:
     for command in task["motion_sequence"]:
         if "target_pose" in command:
             if command.get("frame_id", BASE_FRAME) != BASE_FRAME:
-                raise ValueError(f"seq {command['seq']}: only targets in {BASE_FRAME} can be moved")
+                raise ValueError(f"seq {command['seq']}: only {BASE_FRAME} targets can be moved")
             cell.point(command["target_pose"]["position"])
 
 
@@ -141,7 +147,7 @@ def _base_angle_to_work(task: dict[str, Any], robot: str) -> float:
     pose = pose_from_ir(first["target_pose"]["position"], first["target_pose"].get("orientation"))
     solution = ik(robot, pose, get_robot(robot).ready_rad, tool_from_task(task))
     if not solution:
-        raise ValueError(f"{task['task']['id']}: first waypoint is out of reach: {solution.detail}")
+        raise ValueError(f"{task['task']['id']}: first waypoint out of reach: {solution.detail}")
     return solution.q_rad[0]
 
 

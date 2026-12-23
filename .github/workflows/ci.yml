@@ -142,7 +142,8 @@ jobs:
           cd $GITHUB_WORKSPACE
           PYTHONPATH=enfield_core python3 -m pytest \
             enfield_core/test/test_kinematics.py \
-            enfield_core/test/test_motion_retarget.py -v --tb=short
+            enfield_core/test/test_motion_retarget.py \
+            enfield_core/test/test_envelope.py -v --tb=short
           PYTHONPATH=enfield_translators:enfield_tasks:enfield_core python3 -m pytest \
             enfield_translators/test/ -v --tb=short
           PYTHONPATH=enfield_krl_runtime:enfield_translators:enfield_tasks:enfield_core python3 -m pytest \

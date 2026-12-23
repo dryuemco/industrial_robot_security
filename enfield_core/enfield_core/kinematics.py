@@ -310,6 +310,24 @@ def axis_points(robot: str | RobotKinematics, q_rad: Sequence[float]) -> list[Ve
     return [point for _, point in _chain(rob, q_rad)[1]]
 
 
+def joint_axes(robot: str | RobotKinematics, q_rad: Sequence[float]) -> list[tuple[Vec3, Vec3]]:
+    """Return direction and one point of every joint axis in the base frame."""
+    rob = get_robot(robot)
+    _check_length(rob, q_rad, "joint values")
+    return _chain(rob, q_rad)[1]
+
+
+def link_frames(robot: str | RobotKinematics, q_rad: Sequence[float]) -> list[Frame]:
+    """Return the frame of the base and of every link after its joint has turned."""
+    rob = get_robot(robot)
+    _check_length(rob, q_rad, "joint values")
+    frames: list[Frame] = [(_IDENTITY, (0.0, 0.0, 0.0))]
+    for joint, angle in zip(rob.joints, q_rad):
+        rotation, origin = _frame_mul(frames[-1], joint.origin)
+        frames.append((mat_mul(rotation, axis_angle_matrix(joint.axis, angle)), origin))
+    return frames
+
+
 def arm_configuration(
     robot: str | RobotKinematics, q_rad: Sequence[float]
 ) -> tuple[bool, bool, bool]:

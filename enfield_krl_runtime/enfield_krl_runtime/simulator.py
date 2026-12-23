@@ -6,7 +6,8 @@ path, programmed and resulting TCP speed, inputs that change at given times,
 outputs, interrupts, BRAKE and HALT.
 
 What is not: dynamics, torque, load, blending (C_DIS paths are run exactly through
-the point), S and T of Cartesian targets, nested interrupts, collisions.
+the point), S and T of Cartesian targets, nested interrupts, collisions
+(preflight.py checks those), the advance run.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from enfield_krl_runtime.errors import (
     AXIS_LIMIT,
     AXIS_SPEED,
     DEADLOCK,
+    MOTION_AFTER_STOP,
     NOT_INITIALISED,
     OVERSPEED,
     PAYLOAD,
@@ -70,6 +72,8 @@ from enfield_krl_runtime.system import load_system
 
 COMPLETED = "completed"
 HALTED = "halted"
+AUTOMATIC_EXTERNAL = "EX"
+TEST_MODE = "T1"
 ERROR = "error"
 
 _FRAME_KEYS = ("X", "Y", "Z", "A", "B", "C")
@@ -115,6 +119,7 @@ class SimulationResult:
     messages: list[str] = field(default_factory=list)
     duration_s: float = 0.0
     halt_line: int | None = None
+    restarts: int = 0
 
     @property
     def passed(self) -> bool:
@@ -133,6 +138,7 @@ class SimulationResult:
 class _Interrupt:
     condition: Expr
     handler: str
+    level: int = 0
     active: bool = False
     enabled: bool = True
     last: bool = False
@@ -146,6 +152,7 @@ class _Track:
     times: list[float]
     speed_at: Callable[[float], float]
     stop_samples: Callable[[int], int]
+    line: int = 0
     index: int = 0
     braked: bool = False
     stop_distance_mm: float | None = None
@@ -154,6 +161,13 @@ class _Track:
 class _Halt(Exception):
     def __init__(self, line: int) -> None:
         self.line = line
+
+
+class _Resume(Exception):
+    """Return to the program that declared the interrupt."""
+
+    def __init__(self, level: int) -> None:
+        self.level = level
 
 
 class _Return(Exception):
@@ -165,7 +179,13 @@ class _Exit(Exception):
 
 
 class Simulator:
-    """One program run. ``tcp_limit_mm_s`` defaults to the limit of the operating mode."""
+    """
+    One program run. ``tcp_limit_mm_s`` defaults to the limit of the operating mode.
+
+    ``restarts`` is how often the operator presses Start after a HALT. A motion after such
+    a restart is a finding. ``on_sample`` gets source line, time, axis angles and tool of
+    every simulated position.
+    """
 
     def __init__(
         self,
@@ -174,6 +194,9 @@ class Simulator:
         tcp_limit_mm_s: float | None = None,
         inputs: Sequence[InputEvent] = (),
         start_rad: Sequence[float] | None = None,
+        restarts: int = 0,
+        on_sample: Callable[[int, float, tuple[float, ...], Pose], None] | None = None,
+        mode_op: str = TEST_MODE,
     ) -> None:
         self._system = load_system()
         self._robot = get_robot(self._system.robot)
@@ -189,12 +212,14 @@ class Simulator:
         null = dict.fromkeys(_FRAME_KEYS, 0.0)
         self._sys: dict[str, Any] = {
             "$VEL": {}, "$ACC": {}, "$APO": {}, "$VEL_AXIS": {}, "$ACC_AXIS": {}, "$TOOL": None, "$BASE": None,
-            "$LOAD": None, "$OV_PRO": 100, "$ADVANCE": 3, "$STOPMESS": False, "$NULLFRAME": null, "$WORLD": null,
+            "$LOAD": None, "$OV_PRO": 100, "$ADVANCE": 3, "$STOPMESS": False, "$MODE_OP": mode_op, "$NULLFRAME": null, "$WORLD": null,
             "$ROBROOT": null,
         }
         self._locals: list[dict[str, Any]] = []
         self._interrupts: dict[int, _Interrupt] = {}
-        self._in_interrupt = False
+        self._running: list[_Interrupt] = []
+        self._restarts_left = restarts
+        self._on_sample = on_sample
         self._track: _Track | None = None
         self._statements = 0
         self.result = SimulationResult()
@@ -254,13 +279,25 @@ class Simulator:
         elif isinstance(stmt, InterruptSwitch):
             self._switch_interrupt(stmt)
         elif stmt.kind == "HALT":
-            raise _Halt(stmt.line)
+            self._halt(stmt)
+        elif stmt.kind == "RESUME":
+            raise _Resume(self._running[-1].level)
         elif stmt.kind == "BRAKE":
             self._brake(stmt)
         elif stmt.kind == "RETURN":
             raise _Return
         elif stmt.kind == "EXIT":
             raise _Exit
+
+    def _halt(self, stmt: Stmt) -> None:
+        # Without BRAKE the motion in progress is completed before the program stops.
+        if self._running and self._track is not None and not self._track.braked:
+            self._run_track(self._track, interruptible=False)
+        self.result.halt_line = stmt.line
+        if self._restarts_left == 0:
+            raise _Halt(stmt.line)
+        self._restarts_left -= 1
+        self.result.restarts += 1
 
     # -- control flow ------------------------------------------------------------------
 
@@ -329,7 +366,7 @@ class Simulator:
             self._inputs[event.number] = event.value
 
     def _declare_interrupt(self, stmt: InterruptDeclare) -> None:
-        self._interrupts[stmt.priority] = _Interrupt(stmt.condition, stmt.handler.name)
+        self._interrupts[stmt.priority] = _Interrupt(stmt.condition, stmt.handler.name, len(self._locals))
         if len(self._interrupts) > self._system.max_interrupts:
             raise KrlError(STRUCTURE, stmt.line, f"more than {self._system.max_interrupts} interrupts declared")
 
@@ -347,7 +384,7 @@ class Simulator:
 
     def _poll_interrupts(self) -> None:
         """Edge-triggered; interrupts do not nest here."""
-        if self._in_interrupt:
+        if self._running:
             return
         for priority in sorted(self._interrupts):
             interrupt = self._interrupts[priority]
@@ -362,16 +399,16 @@ class Simulator:
     def _run_handler(self, interrupt: _Interrupt) -> None:
         routine = self._module.routine(interrupt.handler)
         assert routine is not None
-        self._in_interrupt = True
+        if len(self._locals) == interrupt.level and any(
+            isinstance(s, Simple) and s.kind == "RESUME" for s in walk(routine.body)
+        ):
+            detail = f"{routine.name} uses RESUME, but no subprogram is running that it could leave"
+            raise KrlError(STRUCTURE, routine.line, detail)
+        self._running.append(interrupt)
         try:
             self._routine(routine)
-        except _Halt:
-            # Without BRAKE the motion in progress is completed before the program stops.
-            if self._track is not None and not self._track.braked:
-                self._run_track(self._track, interruptible=False)
-            raise
         finally:
-            self._in_interrupt = False
+            self._running.pop()
 
     # -- expressions -----------------------------------------------------------------------
 
@@ -471,10 +508,15 @@ class Simulator:
     def _call(self, call: Call) -> None:
         routine = self._module.routine(call.name)
         if routine is not None:
-            self._routine(routine)
+            level = len(self._locals)
+            try:
+                self._routine(routine)
+            except _Resume as resume:
+                if resume.level != level:
+                    raise
         elif call.name == "BAS":
             self._bas(call)
-        else:
+        elif call.args:
             self.result.messages.append(str(self._eval(call.args[0])))  # type: ignore[arg-type]
 
     def _bas(self, call: Call) -> None:
@@ -529,6 +571,7 @@ class Simulator:
         record = MotionRecord(stmt.line, stmt.kind, self._time, self._time, track.speed_at(-1.0), (0.0, 0.0, 0.0))
         if record.peak_tcp_speed_mm_s > self._tcp_limit * (1.0 + _SPEED_TOLERANCE):
             self._find(OVERSPEED, stmt.line, f"TCP reaches {record.peak_tcp_speed_mm_s:.0f} mm/s in this {stmt.kind}, limit {self._tcp_limit:.0f} mm/s")
+        track.line = stmt.line
         self._track = track
         try:
             self._run_track(track, interruptible=True)
@@ -544,13 +587,23 @@ class Simulator:
         while track.index < len(track.samples) - 1:
             step = track.times[track.index + 1] - track.times[track.index]
             track.index += 1
+            self._check_restart(track)
             self._q = track.samples[track.index]
             self._advance_to(self._time + step)
+            self._sample(track.line)
             if interruptible:
                 self._poll_interrupts()
 
+    def _check_restart(self, track: _Track) -> None:
+        if self.result.restarts and all(f.kind != MOTION_AFTER_STOP for f in self.result.findings):
+            self._find(MOTION_AFTER_STOP, track.line, "the robot moves when the operator presses Start after the stop")
+
+    def _sample(self, line: int) -> None:
+        if self._on_sample is not None:
+            self._on_sample(line, self._time, self._q, self._system_frame("$TOOL", line))
+
     def _brake(self, stmt: Simple) -> None:
-        if not self._in_interrupt:
+        if not self._running:
             raise KrlError(STRUCTURE, stmt.line, "BRAKE outside an interrupt routine aborts the program")
         track = self._track
         if track is None or track.index >= len(track.samples) - 1:
@@ -566,6 +619,7 @@ class Simulator:
             self._q = track.samples[track.index]
             # Mean speed while braking is half of the travel speed.
             self._advance_to(self._time + 2.0 * step)
+            self._sample(track.line)
             after = fk(self._robot, self._q, tool).xyz_mm
             distance += math.dist(before, after)
             before = after
@@ -645,9 +699,9 @@ class Simulator:
     # -- static target scan ----------------------------------------------------------------------
 
     def scan_targets(self) -> list[Finding]:
-        """Check every constant motion target of the main program, whatever the control flow does."""
+        """Check every constant motion target of the module, whatever the control flow does."""
         findings = []
-        for stmt in walk(self._module.main.body):
+        for stmt in (s for routine in self._module.routines for s in walk(routine.body)):
             try:
                 if isinstance(stmt, Assign) and stmt.target.name in ("$TOOL", "$BASE"):
                     self._assign(stmt.target, self._eval(stmt.value), stmt.line)

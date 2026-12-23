@@ -6,11 +6,13 @@ from __future__ import annotations
 import json
 import math
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from enfield_core.kinematics import Pose, fk, get_robot, ik
+from enfield_core.krl_cell import load_cell
 from enfield_core.motion import ptp_profile
 from enfield_core.retarget import STRICT
 from enfield_translators.krl_translator import IRToKRLTranslator
@@ -104,6 +106,50 @@ def test_brake_is_used_only_in_the_interrupt_routine():
     assert "BRAKE" not in main
 
 
+def _routine(code, name):
+    return code.split(f"DEF {name}()\n")[1].split("\nEND\n")[0]
+
+
+def test_every_halt_is_followed_by_an_exit():
+    lines = [line.strip() for line in _translate(_feasible_task()).splitlines() if not line.strip().startswith(";")]
+    after = {lines[i + 1] for i, line in enumerate(lines) if line == "HALT"}
+    assert after == {"RETURN", "WAIT FOR $IN[1]==FALSE"}
+    assert _routine("\n".join(lines), "estop_halt").endswith("WAIT FOR $IN[1]==FALSE\nRESUME\nEND")
+
+
+def test_motions_are_in_a_subprogram_that_holds_the_advance_run():
+    code = _translate(_feasible_task())
+    assert not re.search(r"^\s*(PTP|LIN) ", code.split("\nEND\n")[0], re.M)
+    assert _routine(code, "run_task").rstrip().endswith("WAIT SEC 0.0")
+
+
+@pytest.mark.parametrize(("tool", "expected"), [("welder", ["1"]), ("laser", ["1"]), ("gripper", []), ("suction", [])])
+def test_stop_switches_process_outputs_off_but_keeps_the_part(tool, expected):
+    task = _feasible_task(tool=tool)
+    task["motion_sequence"].append({"seq": 9, "type": "set_tool", "tool_parameters": {"state": 1.0}})
+    assert re.findall(r"\$OUT\[(\d+)\] = FALSE", _routine(_translate(task), "estop_halt")) == expected
+
+
+def test_blending_ends_where_the_advance_run_stops():
+    moves = [_lin(300.0, y, 400.0, blend_radius_mm=10.0) for y in (50.0, 100.0)]
+    task = _task(_joint(_ur_joints(300.0, 0.0, 400.0)), *moves, {"type": "wait", "duration_s": 0.5})
+    lines = [line for line in _translate(task).splitlines() if line.strip().startswith("LIN")]
+    assert [line.endswith("C_DIS") for line in lines] == [True, False]
+
+
+def test_measured_cell_data_are_used():
+    cell = replace(load_cell(), name="lab", measured=True, stop_input=7, stop_active=False, output_offset=17,
+                   tcp_mm_deg=(0.0, 0.0, 140.0, 0.0, 0.0, 0.0), load_mass_kg=1.4, load_cog_mm=(0.0, 0.0, 45.0))
+    task = _feasible_task(tool="welder")
+    task["motion_sequence"].append({"seq": 9, "type": "set_tool", "tool_parameters": {"arc_on": 0.0}})
+    code = _translate(task, cell=cell)
+    assert "; Cell data: lab\n" in code
+    assert "WHEN $IN[7]==FALSE DO" in code
+    assert "$OUT[17] = FALSE" in code
+    assert "Z 140.0000" in code
+    assert "$LOAD = {M 1.4000, CM {X 0.0000, Y 0.0000, Z 45.0000" in code
+
+
 # ---------------------------------------------------------------------------
 # Frames, speeds, outputs
 # ---------------------------------------------------------------------------
@@ -145,7 +191,7 @@ def test_joint_moves_respect_the_tcp_speed_limit():
 def test_switching_a_tool_off_clears_the_output(tool, params):
     task = _feasible_task(tool=tool)
     task["motion_sequence"].append({"seq": 9, "type": "set_tool", "tool_parameters": params})
-    assert re.findall(r"\$OUT\[1\] = (\w+)", _translate(task)) == ["FALSE"]
+    assert re.findall(r"\$OUT\[1\] = (\w+)", _routine(_translate(task), "run_task")) == ["FALSE"]
 
 
 # ---------------------------------------------------------------------------
@@ -161,7 +207,6 @@ def test_joint_move_reaches_the_pose_of_the_ur5e():
 def test_feasible_task_has_no_refusal():
     code = _translate(_feasible_task())
     assert "NOT EXECUTABLE" not in code
-    assert "RETURN" not in code
 
 
 def test_unreachable_waypoint_is_named_kept_and_blocks_the_program():
