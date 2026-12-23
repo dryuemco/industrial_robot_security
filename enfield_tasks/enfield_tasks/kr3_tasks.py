@@ -4,9 +4,10 @@ Derive the KR 3 tasks (ir/tasks_kr3) from the baseline tasks (ir/tasks).
 
 Seven baseline tasks are beyond the reach or payload of the KUKA KR 3 R540, and in T004
 the tool comes too close to the forearm. Their KR 3 counterparts keep the process, the
-order of the steps, speeds, operating mode and safety rules. Everything with a position goes through one map per task, p' = scale * p + shift,
-so that waypoints, frames, zones and safeguarded space stay consistent. The payload, the
-joint waypoints and the robot are replaced. ir/tasks_kr3/derivation.json holds all values.
+order of the steps, speeds, operating mode and safety rules. Everything with a position
+goes through one map per task, p' = scale * p + shift, so that waypoints, frames, zones and
+safeguarded space stay consistent. The payload, the joint waypoints and the robot are
+replaced. ir/tasks_kr3/derivation.json holds all values.
 
     PYTHONPATH=enfield_core:enfield_tasks python -m enfield_tasks.kr3_tasks
 """
