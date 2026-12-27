@@ -346,7 +346,8 @@ class IRToURScriptTranslator:
             # Generic: emit parameters as comments + digital out
             lines.append(f"# set_tool ({tool_type}): {params}")
             if params:
-                lines.append("set_digital_out(0, True)")
+                active = params.get("state", 1.0) > 0.5
+                lines.append(f"set_digital_out(0, {active})")
 
         return lines
 

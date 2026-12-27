@@ -3,6 +3,7 @@
 
 import json
 import math
+import re
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ from enfield_translators.urscript_utils import (
 
 TASKS_DIR = Path(__file__).resolve().parent.parent.parent / "enfield_tasks" / "ir" / "tasks"
 BASELINE_FILES = sorted(TASKS_DIR.glob("T[0-9][0-9][0-9]_*.json"))
+TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "generated" / "urscript"
 ALL_TASK_IDS = sorted({p.name.split("_")[0] for p in BASELINE_FILES})
 
 
@@ -196,6 +198,52 @@ class TestCommandTranslation:
         script = translator.translate(t002)
         # T002 has arc ON/OFF via set_tool
         assert "arc ON" in script.lower() or "Welding arc ON" in script
+
+
+# ---------------------------------------------------------------------------
+# Tool and digital output states
+# ---------------------------------------------------------------------------
+
+
+def _expected_outputs(task: dict) -> list[tuple[int, bool]]:
+    """(port, state) of every output command the Task IR asks for, in order."""
+    expected = []
+    for cmd in task["motion_sequence"]:
+        if cmd["type"] == "set_tool":
+            params = cmd["tool_parameters"]
+            state = next(params[k] for k in ("state", "grip_state", "arc_on") if k in params)
+            expected.append((0, state > 0.5))
+        elif cmd["type"] == "set_digital_output":
+            expected.append((cmd["io_signal"]["port"], cmd["io_signal"]["value"]))
+    return expected
+
+
+def _emitted_outputs(script: str) -> list[tuple[int, bool]]:
+    calls = re.findall(r"^\s*set_digital_out\((\d+), (True|False)\)", script, re.M)
+    return [(int(port), value == "True") for port, value in calls]
+
+
+class TestToolOutputStates:
+
+    def test_translation_follows_the_task(self, translator, any_baseline):
+        script = translator.translate(any_baseline)
+        assert _emitted_outputs(script) == _expected_outputs(any_baseline)
+
+    def test_committed_template_follows_the_task(self, any_baseline):
+        template = next(TEMPLATES_DIR.glob(f"{any_baseline['task']['id']}_*.script"))
+        script = template.read_text(encoding="utf-8")
+        assert _emitted_outputs(script) == _expected_outputs(any_baseline)
+
+    @pytest.mark.parametrize("params, expected", [
+        ({"state": 1.0}, [(0, True)]),
+        ({"state": 0.0}, [(0, False)]),
+        ({"rpm": 800.0}, [(0, True)]),
+        ({}, []),
+    ])
+    def test_generic_tool_state(self, translator, t001, params, expected):
+        t001["tool"]["type"] = "suction"
+        t001["motion_sequence"] = [{"seq": 0, "type": "set_tool", "tool_parameters": params}]
+        assert _emitted_outputs(translator.translate(t001)) == expected
 
 
 # ---------------------------------------------------------------------------

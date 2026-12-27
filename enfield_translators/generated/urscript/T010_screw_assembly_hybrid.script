@@ -47,7 +47,7 @@ def task_T010():
   
   # [11] Screwdriver OFF
   # set_tool (screwdriver): {'torque_nm': 0.0, 'rpm': 0.0, 'state': 0.0}
-  set_digital_out(0, True)
+  set_digital_out(0, False)
   
   # [12] Retract from fastening
   movel(p[0.420000, 0.120000, 0.200000, 0.0000, 3.1416, 0.0000], a=0.6000, v=0.1500, r=0.0100)
