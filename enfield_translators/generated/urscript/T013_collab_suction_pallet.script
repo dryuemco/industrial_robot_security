@@ -41,7 +41,7 @@ def task_T013():
   
   # [9] Suction OFF
   # set_tool (suction): {'vacuum_kpa': 0.0, 'state': 0.0}
-  set_digital_out(0, True)
+  set_digital_out(0, False)
   
   # [10] Release
   sleep(0.2000)

@@ -209,11 +209,11 @@ On rclpy Humble, the `telemetry_recorder` node accepts `duration_s` only as a fl
 | enfield_attacks | 149 | `PYTHONPATH=enfield_core:enfield_attacks:enfield_tasks pytest enfield_attacks/test/ -v` |
 | enfield_core (kinematics, retargeting) | 83 | `PYTHONPATH=enfield_core pytest enfield_core/test/test_kinematics.py enfield_core/test/test_motion_retarget.py -v` |
 | enfield_krl_runtime | 114 | `PYTHONPATH=enfield_core:enfield_krl_runtime:enfield_translators:enfield_tasks pytest enfield_krl_runtime/test/ -v` |
-| enfield_translators | 394 | `PYTHONPATH=enfield_core:enfield_translators:enfield_tasks pytest enfield_translators/test/ -v` |
+| enfield_translators | 428 | `PYTHONPATH=enfield_core:enfield_translators:enfield_tasks pytest enfield_translators/test/ -v` |
 | enfield_watchdog_static | 203 | `PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_translators:enfield_tasks pytest enfield_watchdog_static/test/ -v` |
 | enfield_llm | 161 | `PYTHONPATH=enfield_core:enfield_llm:enfield_watchdog_static:enfield_tasks pytest enfield_llm/test/ -v` |
 | runner + analysis + smoke | 247 | `PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_tasks pytest tests/ -v` |
-| **Total** | **1565** | |
+| **Total** | **1599** | |
 
 > **enfield_tasks breakdown:** 45 tests of the KR 3 tasks + 79 static tests (T001–T005 detailed, schema integrity,
 > negative/semantic) + 90 parametrized tests (`TestAllTasksSchemaValid`: 6 checks × 15 tasks).
