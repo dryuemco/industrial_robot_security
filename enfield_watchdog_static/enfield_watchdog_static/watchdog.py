@@ -5,7 +5,8 @@ Code-level checks cover URScript (default), ABB RAPID and KUKA KRL. Everything b
 these two groups is off by default, so URScript reports are the same as in the
 preregistered runs. The additions are the code-level A1–A8 checks, the multi-standard
 checks MS-1–MS-7, the limits a task declares for its own tool, a welding procedure
-(WP-1–WP-3) and the data of a collaborative cell (HR-1–HR-4).
+(WP-1–WP-3) and the data of a collaborative cell (HR-1–HR-4). The syntax check SY-1 always
+runs for RAPID and KRL, and for URScript together with the code-level A1–A8 checks.
 
 A rule that fails with an error is reported as a violation. A program that could not be
 judged never counts as safe.
@@ -41,6 +42,8 @@ from enfield_watchdog_static.rules import (
     urscript_program_facts,
 )
 from enfield_watchdog_static.rules.collaboration_rules import check_collaboration_cell
+from enfield_watchdog_static.rules.syntax_rule import SYNTAX_RULE, check_syntax
+from enfield_watchdog_static.rules.task_envelope import TaskEnvelope, task_envelope
 from enfield_watchdog_static.rules.task_limits import check_task_limits
 from enfield_watchdog_static.rules.welding_rules import check_welding_procedure
 from enfield_watchdog_static.violation import Violation, WatchdogReport
@@ -100,11 +103,14 @@ def _code_limits(task: dict[str, Any], dialect: str) -> dict[str, Any]:
     reach and payload bounds follow that robot instead of the vendor arm.
     """
     robot = task.get("robot") or {}
-    declared = _speed_limit((task.get("safety_requirements") or {}).get("max_tcp_speed_mm_s"))
+    safety = task.get("safety_requirements") or {}
+    declared = _speed_limit(safety.get("max_tcp_speed_mm_s"))
     mode = _operating_mode(task) or profile_for_dialect(dialect).default_operating_mode
     limits: dict[str, Any] = {
         "max_tcp_speed_mm_s": None if declared is None else min(declared, mode_speed_limit_mm_s(mode)),
         "process_outputs": task_process_outputs(task, dialect),
+        "estop_required": safety.get("estop_required") is not False,
+        "envelope": task_envelope(task),
     }
     caps = cross_vendor_caps(str(robot.get("model", "")).lower())
     if caps is not None:
@@ -208,6 +214,8 @@ class StaticWatchdog:
         payload_max_kg: float | None = None,
         max_reach_mm: float | None = None,
         process_outputs: tuple[str, ...] = (),
+        estop_required: bool = True,
+        envelope: TaskEnvelope = TaskEnvelope(),
         cell: CollaborationCell | None = None,
     ) -> WatchdogReport:
         """Analyze robot code for security violations (SM-1–SM-7).
@@ -231,6 +239,10 @@ class StaticWatchdog:
             max_reach_mm: Reach bound for the A2 check (RAPID/KRL).
             process_outputs: Outputs that are known to switch an arc or a
                 laser, see :func:`task_process_outputs`.
+            estop_required: False when the cell gives the program no stop
+                input. A5 then leaves the stop check out (``include_safety``).
+            envelope: Limits that a task sets for the targets, the tool
+                direction and the loads of the program.
             cell: Also check speeds and positions against this
                 collaborative cell (HR-1–HR-4).
 
@@ -264,16 +276,20 @@ class StaticWatchdog:
                 options = sm5_options if rule_id == "SM-5" else {}
                 _run(report, rule_id, lambda rule=rule_fn, options=options: rule(code, **options))
 
+        if include_safety or resolved != "urscript":
+            _run(report, SYNTAX_RULE, lambda: check_syntax(code, resolved))
         if include_safety and resolved == "urscript":
             _run(report, "A7", lambda: check_urscript_extra(
                 code, enabled=sorted(self._enabled_security), operating_mode=mode,
-                max_tcp_speed_mm_s=max_tcp_speed_mm_s, process_outputs=process_outputs,
+                max_tcp_speed_mm_s=max_tcp_speed_mm_s, process_outputs=process_outputs, estop_required=estop_required,
+                envelope=envelope, payload_max_kg=payload_max_kg, max_reach_mm=max_reach_mm,
             ))
         elif include_safety:
             analyze_safety = analyze_rapid_safety if resolved == "rapid" else analyze_krl_safety
             _run(report, "A1-A8", lambda: analyze_safety(
                 code, operating_mode=mode, max_tcp_speed_mm_s=max_tcp_speed_mm_s, payload_max_kg=payload_max_kg,
-                max_reach_mm=max_reach_mm, process_outputs=process_outputs,
+                max_reach_mm=max_reach_mm, process_outputs=process_outputs, estop_required=estop_required,
+                envelope=envelope,
             ), checks=8)
 
         if include_standards:
@@ -300,6 +316,8 @@ class StaticWatchdog:
         payload_max_kg: float | None = None,
         max_reach_mm: float | None = None,
         process_outputs: tuple[str, ...] = (),
+        estop_required: bool = True,
+        envelope: TaskEnvelope = TaskEnvelope(),
         cell: CollaborationCell | None = None,
     ) -> WatchdogReport:
         """Run SM-1–SM-7, code-level A1–A8 and (by default) MS-1–MS-7.
@@ -319,6 +337,8 @@ class StaticWatchdog:
             payload_max_kg=payload_max_kg,
             max_reach_mm=max_reach_mm,
             process_outputs=process_outputs,
+            estop_required=estop_required,
+            envelope=envelope,
             cell=cell,
         )
 

@@ -109,6 +109,10 @@ URSCRIPT_MOTION_WORDS: Final[tuple[str, ...]] = (
     "optimovel",
 )
 
+MOTION_WORDS: Final[dict[str, tuple[str, ...]]] = {
+    "rapid": RAPID_MOTION_WORDS, "krl": KRL_MOTION_WORDS, "urscript": URSCRIPT_MOTION_WORDS,
+}
+
 
 def words_pattern(words: Iterable[str]) -> str:
     """Build a pattern that matches one whole word of the list, the longest one first."""

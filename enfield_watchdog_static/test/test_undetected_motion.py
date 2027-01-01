@@ -20,8 +20,13 @@ RAPID = """MODULE M
  CONST robtarget p1:=[[400,0,300],[0,1,0,0],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]];
  {declarations}
  PROC main()
+  VAR robtarget here;
   AccSet 50,50;
-  IF CRobT().trans.x > 0 THEN
+  here:=CRobT();
+  IF here.trans.x > 0 THEN
+  ENDIF
+  IF DInput(di_estop)=1 THEN
+   Stop;
   ENDIF
   {body}
  ERROR
@@ -37,6 +42,7 @@ KRL = """DEF P()
  $VEL.CP=0.2
  $ACC.CP=1.0
  IF $IN[1] THEN
+  HALT
  ENDIF
  {body}
 END
@@ -95,7 +101,7 @@ def test_urscript_default_report_is_unchanged():
 def test_extra_urscript_checks_do_not_report_a_known_motion_twice():
     code = "def p():\n movel(p[0.3,0,0.3,0,3.14,0])\nend\n"
     default = StaticWatchdog().analyze_code(code).violations
-    extra = StaticWatchdog().analyze_code(code, include_safety=True).violations
+    extra = StaticWatchdog().analyze_code(code, include_safety=True, estop_required=False).violations
     assert [v.to_dict() for v in extra] == [v.to_dict() for v in default]
 
 
@@ -279,8 +285,8 @@ def test_a_krl_speed_that_cannot_be_read_is_reported(body: str):
 
 
 def test_krl_joint_speed_of_an_inline_form():
-    assert "SM-5" in _krl("SPTP XP1 WITH $VEL_AXIS[1]=SVEL_JOINT(100.0), $ACC_AXIS[1]=SACC_JOINT(PPDAT1)")
-    assert _krl("SPTP XP1 WITH $VEL_AXIS[1]=SVEL_JOINT(30.0)") == set()
+    assert "SM-5" in _krl(f"XP1={KRL_OK}\n SPTP XP1 WITH $VEL_AXIS[1]=SVEL_JOINT(100.0), $ACC_AXIS[1]=SACC_JOINT(PPDAT1)")
+    assert _krl(f"XP1={KRL_OK}\n SPTP XP1 WITH $VEL_AXIS[1]=SVEL_JOINT(30.0)") == set()
 
 
 def test_a_speed_structure_counts_as_a_speed_setting():
@@ -373,12 +379,17 @@ def test_krl_targets_from_any_place_of_the_program(body: str):
 def test_a_krl_target_is_judged_in_the_base_of_the_motion_that_uses_it():
     base = "$BASE={X 0,Y 0,Z 600,A 0,B 0,C 0}"
     later = "{X 300,Y 0,Z -200,A 0,B 90,C 0}"
-    assert "A2" not in _krl(f"{base}\n LIN P1\nEND\nDEF INITP()\n $BASE={{X 0,Y 0,Z 0,A 0,B 0,C 0}}\n P1={later}")
+    assert "A2" not in _krl(f"INITP()\n {base}\n LIN P1\nEND\nDEF INITP()\n $BASE={{X 0,Y 0,Z 0,A 0,B 0,C 0}}\n P1={later}")
 
 
-@pytest.mark.parametrize("body", [f"XP[1]={KRL_OK}\n LIN XP[1]", "BASE_DATA[2]={X 0,Y 0,Z -100,A 0,B 0,C 0}", "DECL FRAME F1={X 0,Y 0,Z -100,A 0,B 0,C 0}"])
+@pytest.mark.parametrize("body", [f"XP[1]={KRL_OK}\n LIN XP[1]", "BASE_DATA[2]={X 0,Y 0,Z -100,A 0,B 0,C 0}"])
 def test_an_array_element_in_reach_and_a_frame_are_fine(body: str):
     assert _krl(body, mode="fenced") == set()
+
+
+def test_a_declared_frame_is_no_target():
+    code = KRL.replace("DEF P()", "DEF P()\n DECL FRAME F1={{X 0,Y 0,Z -100,A 0,B 0,C 0}}").format(body="HALT")
+    assert _ids(code, "krl", "fenced") == set()
 
 
 def test_a_krl_base_from_a_variable_is_used():
@@ -403,10 +414,10 @@ def test_a_speed_behind_with_counts_for_its_own_motion():
 @pytest.mark.parametrize("target,outside", [
     ("P1:{X 0,Y 0,Z -50,A 0,B 0,C 0}", False),
     ("P1:{X 400,Y 0,Z 0,A 0,B 0,C 0}", True),
-    ("POTHER:{X 0,Y 0,Z -50,A 0,B 0,C 0}", False),
+    ("POTHER:{X 0,Y 0,Z -50,A 0,B 0,C 0}", True),
 ])
 def test_the_geometric_operator_shifts_a_krl_target(target: str, outside: bool):
-    # The tool of P1 points forward and its X axis points down.
+    # The tool of P1 points forward and its X axis points down. Nothing tells where POTHER is.
     assert ("A2" in _krl(f"P1={KRL_OK}\n LIN {target}", mode="fenced")) is outside
 
 

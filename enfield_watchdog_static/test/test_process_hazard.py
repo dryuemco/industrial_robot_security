@@ -142,7 +142,9 @@ def test_harmless_output_is_not_reported(dialect: str, body: str):
 
 
 @pytest.mark.parametrize("mode,expected", [("collab", True), ("pfl", True), ("hgc", True), ("fenced", False), ("hybrid", False)])
-@pytest.mark.parametrize("dialect,body", [("rapid", "ArcLStart p1,v10,sm1,wd1,fine,t0;"), ("krl", "ARC_ON()")])
+@pytest.mark.parametrize("dialect,body", [
+    ("rapid", "ArcLStart p1,v10,sm1,wd1,fine,t0;\n ArcLEnd p1,v10,sm1,wd1,fine,t0;"), ("krl", "ARC_ON()\n ARC_OFF()"),
+])
 def test_every_collaborative_mode_counts(dialect: str, body: str, mode: str, expected: bool):
     report = StaticWatchdog().analyze_code(
         WRAP[dialect].format(body), dialect=dialect, include_safety=True, include_standards=True, operating_mode=mode)

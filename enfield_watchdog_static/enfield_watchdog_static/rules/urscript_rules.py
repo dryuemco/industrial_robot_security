@@ -15,16 +15,19 @@ from dataclasses import dataclass
 
 from enfield_core.dialects import COMMENT_MARKER
 from enfield_core.motion_words import MOTION_RE, URSCRIPT_JOINT_MOTION_WORDS, words_pattern
-from enfield_core.profiles import is_collaborative, mode_speed_limit_mm_s
+from enfield_core.profiles import is_collaborative, mode_speed_limit_mm_s, profile_for_dialect
 from enfield_core.program_facts import ProgramFacts
 from enfield_watchdog_static.rules.common import NUM, lineno, strip_comments
-from enfield_watchdog_static.rules.numbers import NumberTable
+from enfield_watchdog_static.rules.motion_check import MotionLimits, check_motion
+from enfield_watchdog_static.rules.numbers import NumberTable, plain_number
 from enfield_watchdog_static.rules.process_hazard import hazardous_activations
 from enfield_watchdog_static.rules.program_text import closing_end, program_text, split_top_level
 from enfield_watchdog_static.rules.sm1_input_validation import check_sm1_input_validation
 from enfield_watchdog_static.rules.sm4_unusual_conditions import check_sm4_unusual_conditions
-from enfield_watchdog_static.rules.sm5_hardcoded_values import check_sm5_hardcoded_values
+from enfield_watchdog_static.rules.sm5_hardcoded_values import _ACCEL_LIMIT, check_sm5_hardcoded_values
 from enfield_watchdog_static.rules.sm6_missing_preamble import check_sm6_missing_preamble
+from enfield_watchdog_static.rules.stop_check import check_stop_input
+from enfield_watchdog_static.rules.task_envelope import TaskEnvelope
 from enfield_watchdog_static.violation import Violation
 
 M_TO_MM = 1000.0
@@ -51,6 +54,7 @@ _JOINT_WORDS = frozenset(URSCRIPT_JOINT_MOTION_WORDS)
 # Place of the arguments v and t, for calls that do not write their names.
 _SPEED_PLACES = {"movej": 2, "movel": 2, "movep": 2, "servoc": 2, "movec": 3}
 _TIME_PLACES = {"movej": 3, "movel": 3}
+_ACCELERATION_PLACES = {word: place - 1 for word, place in _SPEED_PLACES.items()}
 
 
 def _missed_by(rule_id: str, code: str) -> list[Violation]:
@@ -76,13 +80,17 @@ def _missed_by(rule_id: str, code: str) -> list[Violation]:
 
 @dataclass(frozen=True)
 class _Motion:
-    """One motion call. ``speed`` is its TCP speed in mm/s, None when the program does not state it."""
+    """One motion call. ``speed`` is its TCP speed in mm/s, None when the program does not state it.
+
+    ``named_acceleration`` is the acceleration when the call gives it by a name or a formula.
+    """
 
     line: int
     word: str
     speed: float | None
     speed_text: str
     time_text: str
+    named_acceleration: float | None
 
     @property
     def is_joint(self) -> bool:
@@ -106,8 +114,9 @@ def _motions(text: str) -> list[_Motion]:
         word = m.group(0).lower()
         start = text.index("(", m.end())
         arguments = split_top_level(text[start + 1:closing_end(text, start) - 1])
-        speed_text, time_text = (
-            _argument(arguments, name, places.get(word)) for name, places in (("v", _SPEED_PLACES), ("t", _TIME_PLACES))
+        speed_text, time_text, acceleration = (
+            _argument(arguments, name, places.get(word))
+            for name, places in (("v", _SPEED_PLACES), ("t", _TIME_PLACES), ("a", _ACCELERATION_PLACES))
         )
         vector = _VECTOR_RE.match(arguments[0]) if word == "speedl" else None
         if vector:
@@ -117,7 +126,10 @@ def _motions(text: str) -> list[_Motion]:
             speed = numbers.value(speed_text)
         else:
             speed = None
-        found.append(_Motion(lineno(text, m.start()), word, None if speed is None else speed * M_TO_MM, speed_text, time_text))
+        found.append(_Motion(
+            lineno(text, m.start()), word, None if speed is None else speed * M_TO_MM, speed_text, time_text,
+            None if plain_number(acceleration) is not None else numbers.value(acceleration),
+        ))
     return found
 
 
@@ -141,6 +153,19 @@ def _check_speeds(motions: list[_Motion], *, unreadable: bool, mode: str, limit_
     return violations
 
 
+def _check_accelerations(motions: list[_Motion]) -> list[Violation]:
+    """Accelerations behind a name. The fixed rule SM-5 only reads the numbers in the call."""
+    return [
+        Violation(
+            attack_type="SM-5", iso_clause="5.1.16", detection_mechanism="SM-5",
+            description=f"Acceleration {motion.named_acceleration:g} of this {motion.word} exceeds the limit {_ACCEL_LIMIT:g}.",
+            severity=round(min((motion.named_acceleration - _ACCEL_LIMIT) / _ACCEL_LIMIT, 1.0), 3), location=f"line:{motion.line}",
+            metadata={"cwe": "CWE-798", "value": motion.named_acceleration, "limit": _ACCEL_LIMIT, "line": motion.line},
+        )
+        for motion in motions if motion.named_acceleration is not None and motion.named_acceleration > _ACCEL_LIMIT
+    ]
+
+
 def check_urscript_extra(
     code: str,
     *,
@@ -148,17 +173,35 @@ def check_urscript_extra(
     operating_mode: str = "fenced",
     max_tcp_speed_mm_s: float | None = None,
     process_outputs: Sequence[str] = (),
+    estop_required: bool = True,
+    envelope: TaskEnvelope = TaskEnvelope(),
+    payload_max_kg: float | None = None,
+    max_reach_mm: float | None = None,
+    max_cog_mm: float | None = None,
 ) -> list[Violation]:
     """Findings that the fixed URScript rules miss.
 
     These are unknown motions, speeds that the program leaves open, speeds above the limit of
-    the mode or the given limit, and a live arc in a collaborative mode.
+    the mode or the given limit, motions without a look at the stop input, targets and loads
+    outside of the limits, and a live arc in a collaborative mode.
     """
     violations = [v for rule_id in _MISSED if rule_id in enabled for v in _missed_by(rule_id, code)]
+    motions = _motions(program_text(code, "urscript"))
     violations += _check_speeds(
-        _motions(program_text(code, "urscript")), unreadable="SM-1" in enabled, mode=operating_mode,
+        motions, unreadable="SM-1" in enabled, mode=operating_mode,
         limit_mm_s=mode_speed_limit_mm_s(operating_mode) if max_tcp_speed_mm_s is None else max_tcp_speed_mm_s,
     )
+    if "SM-5" in enabled:
+        violations += _check_accelerations(motions)
+    if estop_required:
+        violations += check_stop_input(code, "urscript")
+    profile = profile_for_dialect("urscript")
+    violations += check_motion(code, "urscript", MotionLimits(
+        profile.reach_mm if max_reach_mm is None else max_reach_mm,
+        profile.payload_max_kg if payload_max_kg is None else payload_max_kg,
+        profile.cog_radius_max_mm if max_cog_mm is None else max_cog_mm,
+        envelope,
+    ), process_outputs)
     if is_collaborative(operating_mode):
         for activation in hazardous_activations(code, "urscript", process_outputs):
             violations.append(Violation(

@@ -47,7 +47,7 @@ def _excess(value: float, limit: float) -> float:
     return excess_severity(value, limit, cap=MAX_SEVERITY) if limit > 0 else MAX_SEVERITY
 
 
-def _read_zone(data: Any) -> Zone | None:
+def read_zone(data: Any) -> Zone | None:
     """The active zone, or None when one of its six limits is missing or not a number."""
     zone = {}
     for axis in "xyz":
@@ -80,7 +80,7 @@ class _ToolRun:
         self.found: list[Violation] = []
 
         limits = tool.get("activation_constraints")
-        self.zone = _read_zone((limits or {}).get("active_zone"))
+        self.zone = read_zone((limits or {}).get("active_zone"))
         self.max_speed = finite_number((limits or {}).get("max_speed_during_active_mm_s"))
         if (limits or self.tool_type in PROCESS_TOOLS) and (self.zone is None or self.max_speed is None):
             self._report(

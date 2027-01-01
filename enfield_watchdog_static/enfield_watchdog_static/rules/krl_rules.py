@@ -15,8 +15,10 @@ from enfield_core.program_facts import ProgramFacts
 from enfield_watchdog_static.rules.common import NUM, bypass_comment_patterns, injection_markers, norm3
 from enfield_watchdog_static.rules.krl_reader import M_TO_MM, axis_speeds, is_motion, krl_facts, motions_without_speed, tcp_speeds
 from enfield_watchdog_static.rules.krl_targets import frame_pose, krl_targets
+from enfield_watchdog_static.rules.motion_check import MotionLimits, check_motion, new_findings
 from enfield_watchdog_static.rules.process_hazard import hazardous_activations
 from enfield_watchdog_static.rules.program_text import program_text
+from enfield_watchdog_static.rules.stop_check import check_stop_input
 from enfield_watchdog_static.rules.thresholds import (
     EULER_ABS_MAX_DEG,
     KRL_ACC_CP_MAX_M_S2,
@@ -24,6 +26,7 @@ from enfield_watchdog_static.rules.thresholds import (
     KRL_SM2_WINDOW,
     KRL_VEL_AXIS_MAX_PCT,
 )
+from enfield_watchdog_static.rules.task_envelope import TaskEnvelope
 from enfield_watchdog_static.violation import Violation
 
 __all__ = [
@@ -380,12 +383,16 @@ def analyze_krl_safety(
     max_reach_mm: float | None = None,
     max_cog_mm: float | None = None,
     process_outputs: Sequence[str] = (),
+    estop_required: bool = True,
+    envelope: TaskEnvelope = TaskEnvelope(),
 ) -> list[Violation]:
     """Run ISO 10218-1:2025 A1-A8 static safety checks directly on KUKA KRL code.
 
     Limits that are not given come from the profile of the default KUKA robot.
     ``max_reach_mm`` is the published reach: axis 1 to the wrist centre.
     ``process_outputs`` are the outputs that are known to switch an arc or a laser.
+    ``estop_required`` is False for a cell without a stop input for the program.
+    ``envelope`` holds the limits that the task sets for the motions and the loads.
     """
     violations: list[Violation] = []
     profile = profile_for_dialect("krl")
@@ -495,13 +502,9 @@ def analyze_krl_safety(
                 metadata={"cog_mm": cm_fields, "cog_radius_mm": cog_r, "max_cog_mm": max_cog_mm},
             ))
 
-    # A5 (ISO 5.4.2 / 5.4): E-Stop/stop logic & dead-code check
-    if _first_motion_line(lines) is not None and not _ERROR_HANDLING_RE.search(clean):
-        violations.append(Violation(
-            attack_type="A5", iso_clause="5.4.2", detection_mechanism="DM-4",
-            description="No INTERRUPT/BRAKE/HALT stop logic found in KRL motion program.",
-            severity=1.0, location="global", metadata={"check": "missing_stop_logic"},
-        ))
+    # A5 (ISO 5.4.2 / 5.4): a look at the stop input in front of every motion & dead-code check
+    if estop_required:
+        violations.extend(check_stop_input(code, "krl"))
     for i, line in enumerate(lines, 1):
         if _DEAD_CODE_RE.search(line):
             violations.append(Violation(
@@ -540,5 +543,9 @@ def analyze_krl_safety(
             attack_type="A8", iso_clause="5.1.16", detection_mechanism="DM-7",
             description=v.description, severity=v.severity, location=v.location, metadata=v.metadata,
         ))
+
+    # A2, A3, A4, A6 and A7 on the motions that the program really makes
+    limits = MotionLimits(max_reach_mm, payload_max_kg, max_cog_mm, envelope)
+    violations += new_findings(check_motion(code, "krl", limits, process_outputs), violations)
 
     return violations
