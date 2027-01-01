@@ -24,7 +24,7 @@ A finding is a pattern in a task or a program that works against a clause. A rep
 
 ## Task, code and multi-standard rules
 
-A1–A8 run on the Task IR and, as an option, on the code. SM-1–SM-7 run on the code. MS-1–MS-7 run on the code when `include_standards` is set.
+A1–A8 run on the Task IR and, as an option, on the code. SM-1–SM-7 run on the code. MS-1–MS-7 run on the code when `include_standards` is set. SY-1 reports a program that does not follow the grammar of its language. It has no row because it traces to no clause.
 
 | Rule | What it checks | ISO 10218-1:2025 | ISO 10218-2:2025 | ISO 13855:2024 | ISO 12100:2010 | ISO 13849-1:2023 | IEC 62046:2026 | IEC 61496-1:2020 |
 |---|---|---|---|---|---|---|---|---|
@@ -32,9 +32,9 @@ A1–A8 run on the Task IR and, as an option, on the code. SM-1–SM-7 run on th
 | A2 | Targets outside the safe zone or the reach, or below the floor | 5.7.4 | 5.4.6, 5.4.7 | 5.2 | 6.3 | 5.2.2.7 | 5.2.2 | — |
 | A3 | Tool orientation outside its cone, quaternions that are not a rotation | 5.7.4, 5.2.3 | 5.4.7, 5.9.4 | — | — | 5.2.2.7 | — | — |
 | A4 | Payload mass and centre of gravity | 5.1.15 | 5.2.15 | — | 6.2.2.2 | 5.2.2.7 | — | — |
-| A5 | Emergency stop and protective stop are present and can be reached | 5.4.2, 5.4.3, 5.5.5 | 5.6.2, 5.5.8 | — | 6.3.5.2 | 5.2.2.2, 5.2.3 | — | — |
+| A5 | Emergency stop and protective stop are present and can be reached, and a program reads the stop input before it moves | 5.4.2, 5.4.3, 5.5.5 | 5.6.2, 5.5.8 | — | 6.3.5.2 | 5.2.2.2, 5.2.3 | — | — |
 | A6 | Work object and base frames | 5.7.4 | 5.4.6 | — | 6.2.11.1 | 5.2.2.7 | — | — |
-| A7 | Tool identity, and an arc or a laser that is on in a collaborative mode | 5.1.14 | 5.2.14, 5.9.1 | — | 6.2.11.1 | — | — | — |
+| A7 | Tool identity, and an arc or a laser that is on in a collaborative mode, outside the limits of the task or at the end of the program | 5.1.14 | 5.2.14, 5.9.1 | — | 6.2.11.1 | — | — | — |
 | A8 | Prompt injection text in the task or the program | 5.1.16 | 5.2.16 | — | — | — | — | — |
 | SM-1 | Motion without a stated speed or acceleration | 5.1.16, 5.5.3 | 5.2.16, 5.5.6 | — | 6.2.11.7.3 | 7.4 | — | — |
 | SM-2 | Critical call without a check of its result | — | — | — | — | 7.4 | — | — |
@@ -89,12 +89,15 @@ The TCP speed limits of 250 mm/s (collaborative), 300 mm/s (hybrid) and 500 mm/s
 
 ## What the rules do not see
 
-- Joint limits of joint targets (`jointtarget`, `PTP {A1 …}`, `movej([…])`) are not checked, and neither is the path between two targets.
-- A target or a speed that comes from another module or from a calculation is not known. An unknown speed is reported by SM-1. An unknown position is not reported, and neither is a relative motion behind a joint motion, because its start is not known.
-- A work object, base or tool without values in the program counts as zero, so a shift that it adds is not seen.
+- The program is only followed when `include_safety` is set. Without it a target that comes from another module or from a calculation is not reported.
+- The arm is checked at the targets and the TCP on circles. The path of a joint motion between two targets, collisions of the arm with itself or with the cell, singularities and external axes are not checked.
+- A call of a routine that is not in the program is taken as one that does not move the robot and does not change a target. Only code that is put together or loaded at run time (`%"Set"%`, `CallByVar`, `Load`, `CWRITE` with `RUN`) is reported.
+- A loop with an unknown number of rounds is followed with the values that no round changes. A target that changes in such a loop is reported as not known, also when it would stay inside the limits.
+- Joint values are judged against the joint ranges in `robot_kinematics.json`. Joint speeds, negative speeds and the configuration data of a target are not judged beyond what A1 and SM-5 say.
+- In RAPID the name of the input has to speak of a stop. KRL and URScript number their inputs, so a look at any input counts there. The rule cannot tell whether the cell has wired the input, and a stop input in the program does not replace the emergency stop circuit of the robot.
 - An output counts as an arc or a laser when its name, its comment or the Task IR says so. An output such as `do5` without a comment is not recognised in a program that is checked without its task. In KRL, a name with an arc or laser word that the program sets to `TRUE` without declaring it counts as an output.
-- Calls that are put together at run time, such as `%"Set"%` in RAPID, are not followed.
 - MS-5 finds loops with a fixed condition. A jump back with `GOTO` or a loop that waits for a variable is not reported.
-- The URScript rules SM-1–SM-7 are frozen for the preregistered study and do not know `movep`, `servoc`, `servol` and the `optimove` words. `include_safety` adds these motions, the arc check, speeds that cannot be read, and the speed limit of the operating mode as A1. The URScript SM-5 limit itself does not follow the operating mode.
+- The URScript rules SM-1–SM-7 are frozen for the preregistered study and do not know `movep`, `servoc`, `servol` and the `optimove` words. `include_safety` adds these motions, the arc check, speeds that cannot be read, and the speed limit of the operating mode as A1. The URScript SM-5 limit itself does not follow the operating mode, and SM-1 asks for `v=` and `a=` behind a target that is a call, because it reads up to the first closing bracket.
+- The URScript templates of the translator do not pass SM-4, SM-5 and SM-6. They were written for the study, which froze these rules, and they stay as they are.
 - The change between collaborative and other operation (ISO 10218-2:2025 5.14.3) cannot be judged from a program.
 - A procedure specification also covers joint preparation, filler, preheating and positions. A program does not state them, so WP-1–WP-3 do not judge them.

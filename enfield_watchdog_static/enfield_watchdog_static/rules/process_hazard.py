@@ -21,6 +21,7 @@ from enfield_watchdog_static.rules.common import lineno, split_line_comment, str
 from enfield_watchdog_static.rules.numbers import plain_number, without_outer_brackets
 from enfield_watchdog_static.rules.process_words import (
     call_starts_process,
+    call_stops_process,
     comment_says_dry_run,
     comment_starts_process,
     name_words,
@@ -49,6 +50,9 @@ _RAPID_STATEMENT_RE = re.compile(
     rf"{RAPID_STATEMENT_START}({_IDENT})\b(?!\s*(?:\.\w+)*\s*:=)(?=([^;]*);)", re.IGNORECASE | re.MULTILINE
 )
 _RAPID_PROCESS_RE = re.compile(words_pattern((*RAPID_ARC_WORDS, *RAPID_SPOT_WORDS)), re.IGNORECASE)
+_RAPID_WELD_START_RE = re.compile(r"Arc(?:Adapt|Calc)?[LC][12]?Start", re.IGNORECASE)
+_RAPID_WELD_END_RE = re.compile(r"Arc(?:Adapt|Calc)?[LC][12]?End", re.IGNORECASE)
+_BY_CALL = "a process instruction"
 _RAPID_TRIGGER_RE = re.compile(rf"\\[DGA]Op\s*:=\s*({_IDENT})\s*,\s*([^,\\]+)", re.IGNORECASE)
 _RAPID_ALIAS_RE = re.compile(rf"\bAliasIO\s+({_IDENT})\s*,\s*({_IDENT})\s*;", re.IGNORECASE)
 _RAPID_VALUE_WRITES = frozenset({"setdo", "setgo", "setao"})
@@ -57,6 +61,7 @@ _RAPID_MOVE_WRITE_RE = re.compile(r"Move[LJC][DGA]O", re.IGNORECASE)
 _KRL_PORT_RE = re.compile(r"\$(ANOUT|OUT)(?:_C)?\s*(?=\[)", re.IGNORECASE)
 _KRL_SIGNAL_RE = re.compile(rf"^\s*(?:(?:GLOBAL|DECL)\s+)*SIGNAL\s+({_IDENT})\s+(?=\$)", re.IGNORECASE)
 _KRL_EQUALS_RE = re.compile(r"\s*=(?!=)\s*")
+_PULSE_RE = re.compile(r"\bpulse", re.IGNORECASE)
 _KRL_PULSE_RE = re.compile(r"\bPULSE\s*(?=\()", re.IGNORECASE)
 _KRL_ASSIGNMENT_RE = re.compile(rf"{KRL_STATEMENT_START}({_IDENT})\s*=(?!=)\s*", re.IGNORECASE)
 _KRL_PRIORITY_RE = re.compile(r"\s+PRIO\s*=.*$", re.IGNORECASE)
@@ -230,18 +235,20 @@ def _comments_by_line(code: str, dialect: str, io_lines: set[int]) -> dict[int, 
 
 def _calls(text: str, dialect: str) -> Iterable[tuple[int, str]]:
     """Process instructions and routine calls whose name says that the process starts."""
+    for line, word in _called_words(text, dialect):
+        if (dialect == "rapid" and _RAPID_PROCESS_RE.fullmatch(word)) or call_starts_process(name_words(word)):
+            yield line, word
+
+
+def _called_words(text: str, dialect: str) -> Iterable[tuple[int, str]]:
     if dialect == "rapid":
-        for line, word, _ in _rapid_statements(text):
-            if _RAPID_PROCESS_RE.fullmatch(word) or call_starts_process(name_words(word)):
-                yield line, word
+        yield from ((line, word) for line, word, _ in _rapid_statements(text))
         return
     call_re = _KRL_CALL_RE if dialect == "krl" else _UR_CALL_RE
     for i, line in enumerate(text.splitlines(), 1):
         if dialect == "krl" and _KRL_DECLARATION_RE.match(line):
             continue
-        for m in call_re.finditer(line):
-            if call_starts_process(name_words(m.group(1))):
-                yield i, m.group(1)
+        yield from ((i, m.group(1)) for m in call_re.finditer(line))
 
 
 def _label(output: str) -> str:
@@ -254,18 +261,44 @@ def hazardous_activations(code: str, dialect: str, process_outputs: Sequence[str
     ``process_outputs`` names the outputs that are known to drive the process, see
     :func:`task_process_outputs`. They count whatever their name or comment says.
     """
-    known = {output.lower() for output in process_outputs}
-    writes = output_writes(code, dialect)
-    comments = _comments_by_line(code, dialect, {write.line for write in writes})
     found = {(line, name): None for line, name in _calls(program_text(code, dialect), dialect)}
+    for write in _process_writes(code, dialect, output_writes(code, dialect), process_outputs):
+        found[(write.line, _label(write.output))] = None
+    return [Activation(line, name) for line, name in sorted(found)]
+
+
+def _process_writes(code: str, dialect: str, writes: list[OutputWrite], process_outputs: Sequence[str]) -> list[OutputWrite]:
+    """The writes that can switch the process on."""
+    known = {output.lower() for output in process_outputs}
+    comments = _comments_by_line(code, dialect, {write.line for write in writes})
+    found = []
     for write in writes:
-        if write.state == OFF:
-            continue
         words = [name_words(name) for name in write.names]
         by_name = write.output.lower() in known or any(map(signal_drives_process, words))
-        if by_name or (not any(map(says_another_thing, words)) and _said_by_comment(comments.get(write.line, []))):
-            found[(write.line, _label(write.output))] = None
-    return [Activation(line, name) for line, name in sorted(found)]
+        by_comment = not any(map(says_another_thing, words)) and _said_by_comment(comments.get(write.line, []))
+        if write.state != OFF and (by_name or by_comment):
+            found.append(write)
+    return found
+
+
+def process_switches(code: str, dialect: str, process_outputs: Sequence[str] = ()) -> dict[int, tuple[str, bool]]:
+    """Lines that switch the process, each with what it switches and whether that is on behind the line.
+
+    A pulse ends by itself, so it is no switch.
+    """
+    text = program_text(code, dialect)
+    lines = text.splitlines()
+    found = {}
+    for line, word in _called_words(text, dialect):
+        is_on = bool(_RAPID_WELD_START_RE.fullmatch(word)) or call_starts_process(name_words(word))
+        if is_on or _RAPID_WELD_END_RE.fullmatch(word) or call_stops_process(name_words(word)):
+            found[line] = (_BY_CALL, is_on)
+    writes = output_writes(code, dialect)
+    drives = {write.output.lower() for write in _process_writes(code, dialect, writes, process_outputs)}
+    for write in writes:
+        if write.output.lower() in drives and not _PULSE_RE.search(lines[write.line - 1]):
+            found[write.line] = (_label(write.output), write.state == ON)
+    return found
 
 
 def _said_by_comment(comments: list[str]) -> bool:

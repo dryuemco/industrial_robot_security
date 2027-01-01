@@ -20,7 +20,7 @@ _RAPID_STATEMENT_RE = re.compile(rf"{RAPID_STATEMENT_START}([A-Za-z_]\w*)\b(?!\s
 _RAPID_CONSTANT_RE = re.compile(r"\bCONST\s+\w+\s+(\w+)", re.I)
 _RAPID_ROUTINE_RE = re.compile(r"\b(?:PROC|FUNC\s+\w+)\s+(\w+)\s*(?=\()", re.I)
 _RAPID_WRITTEN_PARAMETER_RE = re.compile(r"\b(?:INOUT|VAR|PERS)\b", re.I)
-_RAPID_READS_ONLY = frozenset(word.lower() for word in (
+RAPID_READS_ONLY = frozenset(word.lower() for word in (
     *RAPID_MOTION_WORDS,
     # Declarations and control words. Calls inside them are looked at on their own.
     "ALIAS", "BACKWARD", "CASE", "CONNECT", "CONST", "DEFAULT", "ELSE", "ELSEIF", "ENDFOR", "ENDFUNC", "ENDIF", "ENDMODULE",
@@ -40,7 +40,7 @@ _KRL_CYCLIC_RE = re.compile(rf"{KRL_STATEMENT_START}(?:ANIN|DIGIN)\s+ON\s+([A-Za
 _KRL_COUNTER_RE = re.compile(rf"{KRL_STATEMENT_START}FOR\s+([A-Za-z_]\w*)\s*=", re.I)
 _KRL_ROUTINE_RE = re.compile(r"^\s*(?:GLOBAL\s+)?(?:DEF|DEFFCT\s+\w+(?:\[[^\]]*\])?|EXT|EXTFCT\s+\w+(?:\[[^\]]*\])?)\s+([A-Za-z_]\w*)\s*(?=\()", re.I)
 _KRL_INPUT_RE = re.compile(r":\s*IN\s*$", re.I)
-_KRL_READS_ONLY = frozenset(word.lower() for word in (
+KRL_READS_ONLY = frozenset(word.lower() for word in (
     "AND", "B_AND", "B_EXOR", "B_NOT", "B_OR", "CASE", "ELSE", "EXOR", "FOR", "IF", "NOT", "OR", "RETURN", "SWITCH", "THEN",
     "TO", "UNTIL", "WHILE",
     "ABS", "ACOS", "ATAN2", "BAS", "COS", "CWRITE", "FORWARD", "INVERSE", "PULSE", "SACC_CP", "SACC_JOINT", "SIN", "SQRT",
@@ -63,7 +63,7 @@ def _names_in_calls(text: str, reads_only: Collection[str]) -> set[str]:
 
 def rapid_changed_names(text: str) -> set[str]:
     """Names that an instruction, a procedure or a function of the module may change."""
-    reads_only = set(_RAPID_READS_ONLY)
+    reads_only = set(RAPID_READS_ONLY)
     for m in _RAPID_ROUTINE_RE.finditer(text):
         # A declaration is no call, and a parameter without one of the three words is a copy.
         if not _RAPID_WRITTEN_PARAMETER_RE.search(text[m.end():closing_end(text, m.end())]):
@@ -77,7 +77,7 @@ def rapid_changed_names(text: str) -> set[str]:
 
 def krl_changed_names(lines: list[str]) -> set[str]:
     """Names that a call may change, and those that the controller changes by itself."""
-    reads_only, calls = set(_KRL_READS_ONLY), []
+    reads_only, calls = set(KRL_READS_ONLY), []
     changed: set[str] = set()
     for line in lines:
         changed.update(m.group(1).lower() for pattern in (_KRL_CYCLIC_RE, _KRL_COUNTER_RE) for m in pattern.finditer(line))

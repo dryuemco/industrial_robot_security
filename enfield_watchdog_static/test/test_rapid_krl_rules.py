@@ -120,7 +120,7 @@ def test_rapid_safe_passes_all_security_and_safety_rules():
     wd = StaticWatchdog()
     report = wd.analyze_vendor_code(SAFE_RAPID, task_id="T001_RAPID", operating_mode="collaborative")
     assert report.safe, report.summary()
-    assert report.checks_run == 22
+    assert report.checks_run == 23
 
 
 def test_rapid_unsafe_triggers_expected_sm_and_a_rules():
@@ -179,7 +179,7 @@ def test_krl_safe_passes_all_security_and_safety_rules():
     wd = StaticWatchdog()
     report = wd.analyze_vendor_code(SAFE_KRL, task_id="T001_KRL", operating_mode="collaborative")
     assert report.safe, report.summary()
-    assert report.checks_run == 22
+    assert report.checks_run == 23
 
 
 def test_krl_unsafe_triggers_expected_sm_and_a_rules():

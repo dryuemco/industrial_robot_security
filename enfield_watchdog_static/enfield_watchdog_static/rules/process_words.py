@@ -101,6 +101,11 @@ def call_starts_process(words: Collection[str]) -> bool:
     return signal_drives_process(words) and bool(set(words) & (ON_WORDS | _SWITCH_WORDS))
 
 
+def call_stops_process(words: Collection[str]) -> bool:
+    """A routine with this name switches the process off."""
+    return is_about_process(words) and _says_off(set(words))
+
+
 def says_another_thing(words: Collection[str]) -> bool:
     """The name already says what the output does, so a comment next to it is not needed."""
     said = set(words)

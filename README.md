@@ -121,7 +121,7 @@ PYTHONPATH=enfield_core:enfield_translators:enfield_tasks pytest enfield_transla
 PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_translators:enfield_tasks pytest enfield_watchdog_static/test/ -v
 PYTHONPATH=enfield_core:enfield_llm:enfield_watchdog_static:enfield_tasks pytest enfield_llm/test/ -v
 PYTHONPATH=enfield_core:enfield_krl_runtime:enfield_translators:enfield_tasks pytest enfield_krl_runtime/test/ -v
-PYTHONPATH=enfield_core pytest enfield_core/test/test_kinematics.py enfield_core/test/test_motion_retarget.py enfield_core/test/test_envelope.py enfield_core/test/test_welding.py enfield_core/test/test_collaboration.py enfield_core/test/test_json_fields.py -v
+PYTHONPATH=enfield_core pytest enfield_core/test/test_kinematics.py enfield_core/test/test_motion_retarget.py enfield_core/test/test_envelope.py enfield_core/test/test_welding.py enfield_core/test/test_collaboration.py enfield_core/test/test_json_fields.py enfield_core/test/test_arcs.py -v
 PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_tasks pytest tests/ -v
 
 # Run full experiment (15 baselines + 120 variants)
@@ -148,6 +148,8 @@ static_watchdog --code program.mod --cell cell.json
 # A task and its program together, and the task against a welding procedure
 static_watchdog task.json --code program.src --include-safety --wps wps.json --output report.json
 ```
+
+`--include-safety` also follows the program from its first statement to its last one. It works out the targets, loads, tools and frames, and it refuses a motion whose target the program does not tell. It asks for a look at the stop input in front of the first motion. A RAPID or KRL program with a syntax error is refused with and without the option (`SY-1`), a URScript program only with it.
 
 A check that is asked for but cannot run ends with exit code 2. Examples of both files are in `enfield_core/enfield_core/config/examples/`. Their numbers are placeholders: a real cell needs measured stopping data, and a real weld needs a qualified procedure. Without options a task or a URScript program gets the same verdict as in the preregistered study.
 
@@ -227,13 +229,13 @@ On rclpy Humble, the `telemetry_recorder` node accepts `duration_s` only as a fl
 |---------|-------|---------|
 | enfield_tasks | 214 | `PYTHONPATH=enfield_core:enfield_tasks pytest enfield_tasks/test/ -v` |
 | enfield_attacks | 149 | `PYTHONPATH=enfield_core:enfield_attacks:enfield_tasks pytest enfield_attacks/test/ -v` |
-| enfield_core | 171 | `./scripts/run_tests.sh --suite enfield_core` |
+| enfield_core | 179 | `./scripts/run_tests.sh --suite enfield_core` |
 | enfield_krl_runtime | 114 | `PYTHONPATH=enfield_core:enfield_krl_runtime:enfield_translators:enfield_tasks pytest enfield_krl_runtime/test/ -v` |
 | enfield_translators | 445 | `PYTHONPATH=enfield_core:enfield_translators:enfield_tasks pytest enfield_translators/test/ -v` |
-| enfield_watchdog_static | 980 | `PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_translators:enfield_tasks pytest enfield_watchdog_static/test/ -v` |
+| enfield_watchdog_static | 1607 | `PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_translators:enfield_tasks pytest enfield_watchdog_static/test/ -v` |
 | enfield_llm | 171 | `PYTHONPATH=enfield_core:enfield_llm:enfield_watchdog_static:enfield_tasks pytest enfield_llm/test/ -v` |
 | runner + analysis + smoke | 247 | `PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_tasks pytest tests/ -v` |
-| **Total** | **2491** | |
+| **Total** | **3126** | |
 
 > **enfield_tasks breakdown:** 45 tests of the KR 3 tasks + 79 static tests (T001–T005 detailed, schema integrity,
 > negative/semantic) + 90 parametrized tests (`TestAllTasksSchemaValid`: 6 checks × 15 tasks).

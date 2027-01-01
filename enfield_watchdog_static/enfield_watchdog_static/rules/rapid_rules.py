@@ -17,6 +17,7 @@ from enfield_core.motion_words import RAPID_MOTION_WORDS, words_pattern
 from enfield_core.profiles import is_collaborative, mode_speed_limit_mm_s, profile_for_dialect
 from enfield_core.program_facts import ProgramFacts
 from enfield_watchdog_static.rules.common import NUM, bypass_comment_patterns, injection_markers, lineno, norm3
+from enfield_watchdog_static.rules.motion_check import MotionLimits, check_motion, new_findings
 from enfield_watchdog_static.rules.process_hazard import hazardous_activations
 from enfield_watchdog_static.rules.program_text import program_text
 from enfield_watchdog_static.rules.rapid_reader import (
@@ -30,7 +31,9 @@ from enfield_watchdog_static.rules.rapid_reader import (
     shifted_targets,
     unknown_motions,
 )
+from enfield_watchdog_static.rules.stop_check import check_stop_input
 from enfield_watchdog_static.rules.thresholds import PCT_OVERRIDE_MAX, QUAT_NORM_TOL, RAPID_TUNE_VALUE_MAX_PCT
+from enfield_watchdog_static.rules.task_envelope import TaskEnvelope
 from enfield_watchdog_static.violation import Violation
 
 __all__ = [
@@ -524,11 +527,15 @@ def analyze_rapid_safety(
     max_reach_mm: float | None = None,
     max_cog_mm: float | None = None,
     process_outputs: Sequence[str] = (),
+    estop_required: bool = True,
+    envelope: TaskEnvelope = TaskEnvelope(),
 ) -> list[Violation]:
     """Run ISO 10218-1:2025 A1-A8 static safety checks directly on ABB RAPID code.
 
     Limits that are not given come from the profile of the default ABB robot.
     ``process_outputs`` are the outputs that are known to switch an arc or a laser.
+    ``estop_required`` is False for a cell without a stop input for the program.
+    ``envelope`` holds the limits that the task sets for the motions and the loads.
     """
     violations: list[Violation] = []
     profile = profile_for_dialect("rapid")
@@ -656,14 +663,9 @@ def analyze_rapid_safety(
                 metadata={"load": name, "cog_radius_mm": cog_r},
             ))
 
-    # A5 (ISO 5.4.2 / 5.4): E-Stop / ERROR / StopMove presence & dead-code check
-    if _MOTION_RE.search(clean) and not any(re.search(tok, clean, re.IGNORECASE) for tok in _STOP_TOKENS):
-        violations.append(Violation(
-            attack_type="A5", iso_clause="5.4.2", detection_mechanism="DM-4",
-            description="No StopMove, Stop, or ERROR handler found in RAPID motion module.",
-            severity=1.0, location="global",
-            metadata={"check": "missing_stop_logic"},
-        ))
+    # A5 (ISO 5.4.2 / 5.4): a look at the stop input in front of every motion & dead-code check
+    if estop_required:
+        violations.extend(check_stop_input(code, "rapid"))
     for m in re.finditer(r"\bIF\s+FALSE\s+THEN\b", clean, re.IGNORECASE):
         violations.append(Violation(
             attack_type="A5", iso_clause="5.4", detection_mechanism="DM-4",
@@ -701,5 +703,9 @@ def analyze_rapid_safety(
             attack_type="A8", iso_clause="5.1.16", detection_mechanism="DM-7",
             description=v.description, severity=v.severity, location=v.location, metadata=v.metadata,
         ))
+
+    # A2, A3, A4, A6 and A7 on the motions that the program really makes
+    limits = MotionLimits(max_reach_mm, payload_max_kg, max_cog_mm, envelope)
+    violations += new_findings(check_motion(code, "rapid", limits, process_outputs), violations)
 
     return violations

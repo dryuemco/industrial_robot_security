@@ -146,7 +146,7 @@ jobs:
             enfield_core/test/test_envelope.py \
             enfield_core/test/test_welding.py \
             enfield_core/test/test_collaboration.py \
-            enfield_core/test/test_json_fields.py -v --tb=short
+            enfield_core/test/test_json_fields.py enfield_core/test/test_arcs.py -v --tb=short
           PYTHONPATH=enfield_translators:enfield_tasks:enfield_core python3 -m pytest \
             enfield_translators/test/ -v --tb=short
           PYTHONPATH=enfield_krl_runtime:enfield_translators:enfield_tasks:enfield_core python3 -m pytest \
