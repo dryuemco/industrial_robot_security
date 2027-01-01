@@ -2,7 +2,7 @@
   "schema_version": 1,
   "system_name": "Fact",
   "system_path": "D:\\ABB\\Systems\\Fact",
-  "pc_sdk": "D:\\ABB\\RobotStudio\\Bin-net48\\ABB.Robotics.Controllers.PC.dll",
+  "pc_sdk": "D:\\ABB\\RobotStudio2025\\Bin\\ABB.Robotics.Controllers.PC.dll",
   "task": "T_ROB1",
   "module_prefix": "mod_",
   "routine_prefix": "task_",

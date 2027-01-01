@@ -124,7 +124,8 @@ if (-not $files) { throw "No module matches $Filter in $Modules" }
 $started = $null
 if ($Start -and -not (Find-Controller)) {
   [ABB.Robotics.Controllers.VirtualController]::StartTimeout = $cfg.start_timeout_s * 1000
-  $started = [ABB.Robotics.Controllers.VirtualController]::Start([IO.DirectoryInfo]$cfg.system_path)
+  # Without a start mode the SDK does a cold start, which resets the system.
+  $started = [ABB.Robotics.Controllers.VirtualController]::Start([IO.DirectoryInfo]$cfg.system_path, [ABB.Robotics.Controllers.ControllerStartMode]::Warm)
 }
 $failed = 0
 try {
