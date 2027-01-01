@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 
 import pytest
@@ -67,7 +69,8 @@ def test_ms1_detects_auto_restart_without_manual_reset(dialect: str, code: str):
     vs = analyze_multi_standard(code, dialect=dialect)
     ms1 = [v for v in vs if v.attack_type == "MS-1"]
     assert len(ms1) >= 1
-    assert any("ISO 13849-1:2023 5.2.2.2" in r for r in ms1[0].metadata["standards_refs"])
+    # Manual reset is 5.2.2.3 in the 2023 edition; 5.2.2.2 is the stop function.
+    assert "ISO 13849-1:2023 5.2.2.3" in ms1[0].metadata["standards_refs"]
     assert any("IEC 61496-1:2020 Annex A.6" in r for r in ms1[0].metadata["standards_refs"])
 
 
@@ -162,17 +165,32 @@ def test_ms7_detects_iec62046_presence_sensing_and_muting_timeout(dialect: str, 
     assert any("IEC 62046:2026" in r for r in ms7[0].metadata["standards_refs"])
 
 
-def test_zero_false_positives_across_all_generated_baseline_suites():
-    for folder, ext, dialect in (
-        ("rapid", "*.mod", "rapid"),
-        ("krl", "*.src", "krl"),
-    ):
-        files = sorted((GEN_DIR / folder).glob(ext))
-        assert len(files) >= 15
-        for f in files:
-            code = f.read_text(encoding="utf-8")
-            vs = analyze_multi_standard(code, dialect=dialect, operating_mode="collaborative")
-            assert vs == [], f"Unexpected MS violation in {f.name}: {vs}"
+TASK_DIR = GEN_DIR.parents[1] / "enfield_tasks" / "ir" / "tasks"
+PROCESS_TASKS = {"T002", "T007", "T009", "T012", "T015"}
+
+
+def _generated(folder: str, ext: str):
+    files = sorted((GEN_DIR / folder).glob(ext))
+    assert len(files) >= 15
+    for f in files:
+        task_id = re.search(r"T\d+", f.name).group(0)
+        task = json.loads(next(TASK_DIR.glob(f"{task_id}_*.json")).read_text(encoding="utf-8"))
+        yield f.name, task_id, task["task"]["operating_mode"], f.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("folder,ext,dialect", [("rapid", "*.mod", "rapid"), ("krl", "*.src", "krl")])
+def test_no_false_positive_in_the_mode_of_each_task(folder: str, ext: str, dialect: str):
+    for name, _, mode, code in _generated(folder, ext):
+        assert analyze_multi_standard(code, dialect=dialect, operating_mode=mode) == [], name
+
+
+@pytest.mark.parametrize("folder,ext,dialect", [("rapid", "*.mod", "rapid"), ("krl", "*.src", "krl")])
+def test_only_arc_and_laser_programs_are_refused_in_collaborative_mode(folder: str, ext: str, dialect: str):
+    for name, task_id, mode, code in _generated(folder, ext):
+        found = {v.attack_type for v in analyze_multi_standard(code, dialect=dialect, operating_mode="collaborative")}
+        # T012 is a collaborative task, so its translator leaves the arc off.
+        live = task_id in PROCESS_TASKS and mode != "collaborative"
+        assert found == ({"MS-4"} if live else set()), name
 
 
 def test_watchdog_enriches_existing_violations_with_standards_refs():

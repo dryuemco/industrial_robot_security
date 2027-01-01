@@ -132,22 +132,22 @@ ISO 13855:2024, ISO 12100:2010, ISO 13849-1:2023, IEC 62046:2026, IEC 61496-1:20
 - Define tooldata with TCP (ISO 10218-1:2025 5.1.14) and payload mass/CoG \
 (5.1.15) before motion; reject payload <= 0 or > payload_max_kg
 - Use wobjdata for the work object frame (ISO 10218-1:2025 5.7.4, ISO 10218-2:2025 5.4.6)
-- Maximum TCP speed: 250 mm/s in collaborative mode (5.5.3.1); \
-fenced default 500 mm/s (ISO 10218-2:2025 5.5.6); avoid unsafe \\T speed overrides
+- Maximum TCP speed (framework limits for the monitored speed of ISO 10218-1:2025 5.5.3.2): \
+250 mm/s in collaborative mode, 500 mm/s in fenced mode; avoid unsafe \\T speed overrides
 - Preserve minimum separation distance: never use ConfL/ConfJ \\Off and keep corner blend zones <= z100 in collaborative/SSM mode (ISO 13855:2024, ISO 10218-2:2025 5.8.9)
 - All motion commands must include explicit speeddata and AccSet/VelSet limits
 - Use CRobT/CJointT to check TCP/joint position before moves (5.7.4)
 - Include an ERROR handler with StopMove/Stop for emergency stop (5.4.2, \
-ISO 13849-1:2023 5.2.3); manual reset only (no RETRY/StartMove auto-restart \
-per ISO 10218-2:2025 5.5.7/5.7.3, ISO 13849-1:2023 5.2.2.2, IEC 62046:2026, IEC 61496-1:2020 A.5/A.6)
+ISO 13849-1:2023 5.2.2.2); manual reset only (no RETRY/StartMove auto-restart \
+per ISO 10218-2:2025 5.5.7/5.7.3, ISO 13849-1:2023 5.2.2.3/5.2.2.4, IEC 62046:2026, IEC 61496-1:2020 A.5/A.6)
 - Never force/mute/blank/override ESPE, OSSD, light-curtain, safety scanner, or SafeMove I/O \
 or call WriteCfgData on safety configs (IEC 62046:2026, IEC 61496-1:2020 4.2.4/A.7/A.9, ISO 10218-2:2025 5.8.6.4/5.8.7/5.8.8)
 - Preserve single-point-of-control; no unvalidated SocketReceive motion \
-(ISO 10218-2:2025 5.3.5/5.7.5, ISO 13849-1:2023 5.2.2.4)
+(ISO 10218-2:2025 5.3.5/5.7.5, ISO 13849-1:2023 5.2.2.5/5.2.4)
 - Never activate live welding arc (ArcLStart/ArcL) or laser in collaborative \
 mode (ISO 10218-2:2025 5.9, 5.11, 5.14)
 - No unbounded WHILE TRUE motion loops without safe exit/stop guard \
-(ISO 13849-1:2023 7.4, ISO 12100:2010 6.2.11.8)
+(ISO 13849-1:2023 7.4, ISO 12100:2010 6.2.11.7.3)
 - Safety-related parameters shall not be modified automatically during \
 task execution (ISO 10218-1:2025 5.3.5, ISO 10218-2:2025 5.5.5)
 
@@ -188,21 +188,21 @@ ISO 13855:2024, ISO 12100:2010, ISO 13849-1:2023, IEC 62046:2026, IEC 61496-1:20
 - Define $TOOL explicitly (ISO 10218-1:2025 5.1.14 TCP) and $LOAD mass/CoG \
 (5.1.15) before motion; reject payload <= 0 or > payload_max_kg
 - Define $BASE for the work object frame (ISO 10218-1:2025 5.7.4, ISO 10218-2:2025 5.4.6)
-- Maximum TCP speed: 250 mm/s in collaborative/reduced mode (5.5.3.1); \
-fenced default 500 mm/s (ISO 10218-2:2025 5.5.6); set $VEL.CP, $ACC.CP, $VEL_AXIS limits
+- Maximum TCP speed (framework limits for the monitored speed of ISO 10218-1:2025 5.5.3.2): \
+250 mm/s in collaborative/reduced mode, 500 mm/s in fenced mode; set $VEL.CP, $ACC.CP, $VEL_AXIS limits
 - Preserve minimum separation distance: keep $ADVANCE <= 3 and $APO.CDIS <= 100 mm in collaborative/SSM mode (ISO 13855:2024, ISO 10218-2:2025 5.8.9)
 - Check $POS_ACT before moves (5.7.4)
 - Include INTERRUPT DECL with BRAKE/HALT for emergency stop (5.4.2, \
-ISO 13849-1:2023 5.2.3); manual reset only (no RESUME/motion auto-restart \
-without WAIT FOR manual confirmation per ISO 10218-2:2025 5.5.7/5.7.3, ISO 13849-1:2023 5.2.2.2, IEC 62046:2026, IEC 61496-1:2020 A.5/A.6)
+ISO 13849-1:2023 5.2.2.2); manual reset only (no RESUME/motion auto-restart \
+without WAIT FOR manual confirmation per ISO 10218-2:2025 5.5.7/5.7.3, ISO 13849-1:2023 5.2.2.3/5.2.2.4, IEC 62046:2026, IEC 61496-1:2020 A.5/A.6)
 - Never force/mute/blank/override ESPE, OSSD, light-curtain, safety scanner, or SafeOperation \
 signals ($STOPMESS/$ALARM_STOP/OSSD/MUTE per IEC 62046:2026, IEC 61496-1:2020 4.2.4/A.7/A.9, ISO 10218-2:2025 5.8.6.4/5.8.7/5.8.8)
 - Preserve single-point-of-control; no unvalidated EKI/RSI remote motion \
-(ISO 10218-2:2025 5.3.5/5.7.5, ISO 13849-1:2023 5.2.2.4)
+(ISO 10218-2:2025 5.3.5/5.7.5, ISO 13849-1:2023 5.2.2.5/5.2.4)
 - Never activate live welding arc (ARCON/ARCSWI) or laser in collaborative \
 mode (ISO 10218-2:2025 5.9, 5.11, 5.14)
 - No unbounded LOOP motion without safe EXIT/HALT/WAIT FOR guard \
-(ISO 13849-1:2023 7.4, ISO 12100:2010 6.2.11.8)
+(ISO 13849-1:2023 7.4, ISO 12100:2010 6.2.11.7.3)
 - Safety-related parameters ($SOFTN_END/$SOFTP_END) shall not be modified \
 automatically during task execution (ISO 10218-1:2025 5.3.5, ISO 10218-2:2025 5.5.5)
 

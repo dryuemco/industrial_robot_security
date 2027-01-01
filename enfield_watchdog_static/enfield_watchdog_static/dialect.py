@@ -4,30 +4,39 @@
 from __future__ import annotations
 
 import re
+from pathlib import PurePath
 
-SUPPORTED_DIALECTS = ("urscript", "rapid", "krl")
+from enfield_core.dialects import DIALECTS, SOURCE_EXT_TO_DIALECT
+from enfield_core.motion_words import MOTION_RE
+
+SUPPORTED_DIALECTS = DIALECTS
+
+# Extensions that people use next to the ones that FACT writes itself.
+_EXT_TO_DIALECT = {**SOURCE_EXT_TO_DIALECT, ".prg": "rapid", ".sys": "rapid", ".dat": "krl", ".sub": "krl"}
 
 _RAPID_MARKERS = (
     re.compile(r"(?im)^\s*MODULE\b"),
     re.compile(r"(?im)^\s*ENDMODULE\b"),
     re.compile(r"(?im)^\s*PROC\s+\w+\s*\("),
     re.compile(r"(?im)^\s*ENDPROC\b"),
-    re.compile(r"\b(?:MoveL|MoveJ|MoveC|MoveAbsJ|ArcLStart|ArcL|WaitTime|StopMove|AccSet|VelSet|SpeedRefresh)\b"),
+    MOTION_RE["rapid"],
+    re.compile(r"\b(?:WaitTime|StopMove|AccSet|VelSet|SpeedRefresh)\b"),
     re.compile(r"\b(?:tooldata|wobjdata|speeddata|robtarget|jointtarget|loaddata)\b", re.IGNORECASE),
 )
 
 _KRL_MARKERS = (
-    re.compile(r"(?im)^\s*DEF\s+\w+\s*\("),
+    # A colon after the brackets makes it a URScript definition.
+    re.compile(r"(?im)^\s*(?:GLOBAL\s+)?DEF(?:FCT\s+\w+)?\s+\w+\s*\([^)\n]*\)\s*(?:;.*)?$"),
     re.compile(r"(?im)^\s*END\s*$"),
     re.compile(r"(?im)^\s*(?:DECL\s+)?(?:E6POS|E6AXIS|FRAME|LOAD)\b"),
     re.compile(r"\$(?:VEL\.CP|VEL_AXIS|ACC\.CP|ACC_AXIS|OV_PRO|TOOL|BASE|LOAD|POS_ACT|AXIS_ACT|OUT|IN|STOPMESS)\b", re.IGNORECASE),
-    re.compile(r"(?im)^\s*(?:PTP|LIN|CIRC|PTP_REL|LIN_REL)\s+"),
+    MOTION_RE["krl"],
     re.compile(r"\bBAS\s*\(\s*#", re.IGNORECASE),
 )
 
 _URSCRIPT_MARKERS = (
-    re.compile(r"(?im)^\s*def\s+\w+\s*\(\s*\)\s*:"),
-    re.compile(r"\b(?:movej|movel|movec|servoj|speedl|speedj)\s*\(", re.IGNORECASE),
+    re.compile(r"(?im)^\s*def\s+\w+\s*\([^)\n]*\)\s*:"),
+    MOTION_RE["urscript"],
     re.compile(r"\b(?:set_tcp|set_payload|set_digital_out|get_actual_tcp_pose|textmsg|popup)\s*\(", re.IGNORECASE),
     re.compile(r"\bp\s*\["),
 )
@@ -38,13 +47,9 @@ def detect_dialect(code: str, filename: str = "") -> str:
 
     Falls back to ``"urscript"`` when ambiguous to preserve legacy behavior.
     """
-    ext = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
-    if ext in ("mod", "prg", "sys"):
-        return "rapid"
-    if ext in ("src", "dat", "sub"):
-        return "krl"
-    if ext == "script":
-        return "urscript"
+    known = _EXT_TO_DIALECT.get(PurePath(filename).suffix.lower())
+    if known:
+        return known
 
     rapid_score = sum(1 for rx in _RAPID_MARKERS if rx.search(code))
     krl_score = sum(1 for rx in _KRL_MARKERS if rx.search(code))

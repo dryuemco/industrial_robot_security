@@ -104,7 +104,8 @@ def test_cross_vendor_caps():
     assert ur is not None
     assert ur.payload_floor_kg == 5.0
     assert ur.payload_margin == 1.1
-    assert ur.reach_cap_mm == 1500.0
+    # The reach of the UR5e itself. The old bound of 1500 mm let points pass that the arm cannot reach.
+    assert ur.reach_cap_mm == load_profiles().robots["ur5e"].reach_mm == 850.0
 
     unknown = cross_vendor_caps("unknown_robot")
     assert unknown is None

@@ -46,11 +46,15 @@ Values below are loaded from `enfield_core/enfield_core/config/robot_profiles.js
 | `abb_gofa_crb15000_5_95` | ABB GoFa CRB 15000-5/0.95 | `rapid` | `.mod` | `5.0` kg | `950.0` mm | `150.0` mm | `collaborative` | **Secondary** (translator, static watchdog, LLM pipeline, URDF/MoveIt2) |
 | `kuka_kr3_r540` | KUKA KR 3 R540 | `krl` | `.src` | `3.0` kg | `541.0` mm | `100.0` mm | `fenced` | **Secondary** (translator, static watchdog, LLM pipeline, URDF/MoveIt2) |
 
-### Static Verification Rule Families & 7-Standard Traceability
+### Static Verification Rule Families & Standards Traceability
 
 - **`A1`–`A8` (Safety Rules)**: Task IR level checks (`DM-1`–`DM-7` in `rules/a1_speed.py`..`a8_prompt.py`) plus opt-in code-level safety analyzers for ABB RAPID (`analyze_rapid_safety`) and KUKA KRL (`analyze_krl_safety`).
 - **`SM-1`–`SM-7` (Security Rules)**: CWE-20 / 252 / 693 / 754 / 798, missing safety preamble, and prompt-injection marker checks across URScript (`ALL_SECURITY_RULES`), ABB RAPID (`RAPID_SECURITY_RULES`), and KUKA KRL (`KRL_SECURITY_RULES`).
 - **`MS-1`–`MS-7` (Multi-Standard Rules)**: Opt-in cross-dialect checks (`rules/standards_rules.py`) covering manual reset / anti-auto-restart (`MS-1`), ESPE/OSSD muting/blanking/override (`MS-2`), single-point-of-control / remote motion (`MS-3`), collaborative arc/laser hazards (`MS-4`), unbounded SRASW motion loops (`MS-5`), minimum separation distance & blending/lookahead overrun (`MS-6`), and presence-sensing muting timeouts (`MS-7`).
+- **`HR-1`–`HR-4` (Collaborative Cell Rules)**: Opt-in checks (`rules/collaboration_rules.py`) of a program against a cell file: monitored speed (`HR-1`), protective separation distance (`HR-2`), contact speed in power and force limiting (`HR-3`), and excluded zones (`HR-4`). The formulas are in `enfield_core/collaboration.py`.
+- **`WP-1`–`WP-3` (Welding Procedure Rules)**: Opt-in checks (`rules/welding_rules.py`) of a welding task against a procedure specification: commanded values (`WP-1`), heat input (`WP-2`), and qualification (`WP-3`). The formulas are in `enfield_core/welding.py`.
+- **Task limits**: `include_task_limits` checks a Task IR against the limits it declares for its own tool (`rules/task_limits.py`). The findings are reported as `A1`, `A4` and `A7`.
+- **A rule that fails is a finding.** When a rule raises an error, or a file cannot be read, the report says so and is not `safe` (`metadata["check"]` is `rule_not_evaluated`, `limits_not_readable` or `file_not_analyzed`).
 
 All `A1`–`A8`, `SM-1`–`SM-7`, and `MS-1`–`MS-7` rules map to **7 active international safety standards** (full clause matrix in [`docs/multi_standard_traceability.md`](docs/multi_standard_traceability.md)):
 1. **BS EN ISO 10218-1:2025** — Industrial robots (Part 1)
@@ -60,6 +64,8 @@ All `A1`–`A8`, `SM-1`–`SM-7`, and `MS-1`–`MS-7` rules map to **7 active in
 5. **BS EN ISO 13849-1:2023** — Safety-related parts of control systems (SRP/CS & SRASW)
 6. **BS EN IEC 62046:2026** — Application of protective equipment to detect the presence of persons
 7. **BS EN IEC 61496-1:2020** — Electro-sensitive protective equipment (ESPE / OSSD / muting)
+
+The `WP` rules refer to the welding standards ISO 15609-1:2019, ISO 15614-1:2017, EN 1011-1:2009 and ISO 4063:2023.
 
 ---
 
@@ -97,6 +103,9 @@ All `A1`–`A8`, `SM-1`–`SM-7`, and `MS-1`–`MS-7` rules map to **7 active in
   - `enfield_core/profiles.py`: Immutable profile loader and mode/limit helpers.
   - `enfield_core/kinematics.py`, `motion.py`, `retarget.py` with `config/robot_kinematics.json` and `config/motion_check.json`: Standard-library kinematics of the three robots, path checks, and retargeting of UR5e Task IR motions to GoFa and KR 3. The GoFa model is locked to an ABB controller by `test/fixtures/abb_gofa_controller_kinematics.json`.
   - `enfield_core/envelope.py` with `config/robot_envelope.json`, `krl_cell.py` with `config/krl_cell.json`: Reach of the wrist, contacts between links, payload diagram and stopping distance of the KR 3, and the measured data of a real cell.
+  - `enfield_core/motion_words.py`: Motion instructions of the three languages, with the ones that start a process.
+  - `enfield_core/program_facts.py`: Speeds and positions read from a program, independent of its language.
+  - `enfield_core/collaboration.py`, `welding.py` with `config/welding_processes.json` and `config/examples/`: Separation distance, contact speed, heat input, and the cell and procedure files. `json_fields.py` reads and checks such files.
   - `enfield_core/dialects.py`: Canonical `DIALECTS`, `COMMENT_MARKER`, `SHORT_LABEL`, `LABEL`, `TEMPLATE_EXT`, `RESULT_EXT`, and `SOURCE_EXT_TO_DIALECT`.
   - `enfield_core/parsers/rapid_parser.py`, `enfield_core/watchdog_node.py`: Legacy Lark RAPID PoC parser and ROS 2 entry-point stub.
 
@@ -120,14 +129,21 @@ All `A1`–`A8`, `SM-1`–`SM-7`, and `MS-1`–`MS-7` rules map to **7 active in
   - `generated/{urscript,rapid,krl}/`: 15 translated baseline templates + `manifest.json` per dialect (45 programs total).
 
 - **`enfield_watchdog_static/`** — Deterministic static safety and security analyzer.
-  - `enfield_watchdog_static/watchdog.py`: `StaticWatchdog` (`analyze`, `analyze_code`, `analyze_vendor_code`, `analyze_combined`, batch/CLI entry points).
+  - `enfield_watchdog_static/watchdog.py`: `StaticWatchdog` (`analyze`, `analyze_code`, `analyze_vendor_code`, `analyze_combined`, batch entry points).
+  - `enfield_watchdog_static/cli.py`: The `static_watchdog` command.
   - `enfield_watchdog_static/dialect.py`: Extension- and token-based `detect_dialect`.
   - `enfield_watchdog_static/violation.py`: `Violation` and `WatchdogReport` models.
   - `enfield_watchdog_static/rules/common.py` & `thresholds.py`: Shared comment/math/injection helpers and centralized `Final` rule constants.
   - `enfield_watchdog_static/rules/a1_speed.py`..`a8_prompt.py`: Task IR safety rules (`DM-1`–`DM-7`).
   - `enfield_watchdog_static/rules/sm1_*`..`sm7_*`: URScript code-level security rules (`SM-1`–`SM-7`).
   - `enfield_watchdog_static/rules/rapid_rules.py` & `krl_rules.py`: ABB RAPID and KUKA KRL `SM-1`–`SM-7` security rules and code-level `A1`–`A8` safety analyzers.
-  - `enfield_watchdog_static/rules/standards_rules.py`: `STANDARDS_CATALOG`, `RULE_STANDARDS_MAP`, `enrich_violation_standards`, and `MS-1`–`MS-7` checks.
+  - `enfield_watchdog_static/rules/program_text.py`: The part of a program that runs, without comments and text in quotes, with its statements and arguments.
+  - `enfield_watchdog_static/rules/rapid_reader.py`, `krl_reader.py`, `krl_targets.py`: Speeds, zones, targets and frames read from RAPID and KRL text. `numbers.py` holds the constants of a program, and `changed_names.py` the names whose value the program can change while it runs.
+  - `enfield_watchdog_static/rules/process_hazard.py`, `process_words.py`: Instructions and outputs that switch an arc, a laser or another process on, and the words that name them.
+  - `enfield_watchdog_static/rules/urscript_rules.py`: Opt-in URScript checks beside the frozen `SM` rules.
+  - `enfield_watchdog_static/rules/standards_catalog.py`: `STANDARDS_CATALOG`, `RULE_STANDARDS_MAP`, `enrich_violation_standards`.
+  - `enfield_watchdog_static/rules/standards_rules.py`: `MS-1`–`MS-7` checks.
+  - `enfield_watchdog_static/rules/collaboration_rules.py`, `welding_rules.py`, `task_limits.py`: Opt-in `HR`, `WP` and task limit checks. `task_reader.py` reads the tool switches and numbers of a Task IR for them.
 
 - **`enfield_llm/`** — LLM prompt generation, response parsing, refusal gating, and provider clients.
   - `enfield_llm/models.py`, `defaults.py`, `endpoints.py`: Single-source model IDs, sampling/timeout constants, and base URLs.
@@ -178,7 +194,7 @@ FACT is governed by OSF Pre-registration **[10.17605/OSF.IO/VE5M2](https://doi.o
 
 ## 5. Canonical Verification Commands
 
-All commands run from the repository root and require only Python 3.10+ with `requirements.txt` installed (no ROS 2 runtime required for the 995-test pure-Python gate).
+All commands run from the repository root and require only Python 3.10+ with `requirements.txt` installed (no ROS 2 runtime required for the pure-Python test gate).
 
 ### Full Test Gate (Bash / Linux / macOS / Docker)
 
@@ -200,10 +216,10 @@ PYTHONPATH=enfield_core:enfield_attacks:enfield_tasks python3 -m pytest enfield_
 # 3. Vendor translators (428 tests)
 PYTHONPATH=enfield_core:enfield_translators:enfield_tasks python3 -m pytest enfield_translators/test/ -v
 
-# 4. Static watchdog: profiles, IR A1–A8, URScript/RAPID/KRL SM-1–SM-7, MS-1–MS-7 (203 tests)
+# 4. Static watchdog: profiles, IR A1–A8, URScript/RAPID/KRL SM-1–SM-7, MS-1–MS-7, HR-1–HR-4, WP-1–WP-3 (980 tests)
 PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_translators:enfield_tasks python3 -m pytest enfield_watchdog_static/test/ -v
 
-# 5. LLM client factory, prompt builder, parser, refusal gate, 3-vendor pipeline (161 tests)
+# 5. LLM client factory, prompt builder, parser, refusal gate, 3-vendor pipeline (171 tests)
 PYTHONPATH=enfield_core:enfield_llm:enfield_watchdog_static:enfield_tasks python3 -m pytest enfield_llm/test/ -v
 
 # 6. Experiment runner, statistical analysis, task complexity & mock smoke tests (247 tests)

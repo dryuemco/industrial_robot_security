@@ -3,7 +3,7 @@ import math
 from typing import Any
 
 
-NUM = r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?"
+NUM = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
 
 
 def split_line_comment(line: str, marker: str) -> tuple[str, str]:

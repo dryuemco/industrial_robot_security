@@ -1,0 +1,35 @@
+{
+  "schema_version": 1.0,
+  "cell_id": "EXAMPLE-CELL-01",
+  "status": "Example values. Not measured on any robot and not taken from a standard, replace all of them.",
+  "operation": "ssm",
+  "monitored_speed_mm_s": 250.0,
+  "ssm": {
+    "declared_separation_mm": 900.0,
+    "human_speed_mm_s": 1600.0,
+    "human_speed_is_monitored": false,
+    "reaction_time_s": 0.1,
+    "stopping_time_s": 0.3,
+    "stopping_distance_mm": 60.0,
+    "intrusion_distance_mm": 100.0,
+    "human_position_uncertainty_mm": 50.0,
+    "robot_position_uncertainty_mm": 10.0
+  },
+  "pfl": {
+    "robot_moving_mass_kg": 30.0,
+    "payload_kg": 2.0,
+    "regions": [
+      {
+        "name": "example region",
+        "effective_mass_kg": 40.0,
+        "spring_constant_n_per_mm": 25.0,
+        "max_transient_force_n": 140.0,
+        "max_transient_pressure_n_per_cm2": null,
+        "contact_area_cm2": null
+      }
+    ]
+  },
+  "avoid_zones": [
+    {"label": "example head zone", "x_mm": [600.0, 900.0], "y_mm": [-200.0, 200.0], "z_mm": [400.0, 900.0]}
+  ]
+}

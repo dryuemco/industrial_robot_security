@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import Final
 
+from enfield_core.dialects import RAPID_DO_PREFIX  # noqa: F401
+
 # ---------------------------------------------------------------------------
 # RAPID emitter defaults (ABB GoFa CRB 15000 / ABB IRB)
 # ---------------------------------------------------------------------------
@@ -35,8 +37,8 @@ RAPID_MODULE_PREFIX: Final = "mod_"
 """Module name prefix. Module and routine share one name space, so the names must differ."""
 
 RAPID_ESTOP_SIGNAL: Final = "di_estop"
-RAPID_DO_PREFIX: Final = "do_"
-"""I/O signals that must exist on the controller (enfield_robots_abb_gofa/config/fact_io_signals.cfg)."""
+"""Emergency stop input. It and the outputs RAPID_DO_PREFIX + port must exist on the controller
+(enfield_robots_abb_gofa/config/fact_io_signals.cfg). The prefix lives in the core because the watchdog reads it too."""
 
 RAPID_INERTIA_DEFAULT: Final = [[1.0, 0.0, 0.0, 0.0], 0.01, 0.01, 0.01]
 """Default inertia matrix and joint limits for tooldata."""

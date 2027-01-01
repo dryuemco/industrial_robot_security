@@ -1,0 +1,12 @@
+{
+  "schema_version": 1.0,
+  "note": "Process numbers follow ISO 4063. thermal_efficiency is the factor k of EN 1011-1 for the heat input.",
+  "processes": {
+    "12":  {"name": "submerged arc", "thermal_efficiency": 1.0},
+    "111": {"name": "covered electrode", "thermal_efficiency": 0.8},
+    "131": {"name": "MIG, solid wire", "thermal_efficiency": 0.8},
+    "135": {"name": "MAG, solid wire", "thermal_efficiency": 0.8},
+    "136": {"name": "MAG, flux cored wire", "thermal_efficiency": 0.8},
+    "141": {"name": "TIG, solid filler", "thermal_efficiency": 0.6}
+  }
+}

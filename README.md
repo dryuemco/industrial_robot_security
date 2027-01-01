@@ -30,10 +30,10 @@ This repository contains a formal adversarial testing framework for detecting sa
 FACT follows a **Core-First (Ports & Adapters)** architecture with zero hardcoded robot limits or rule thresholds:
 
 - **Single-source foundation (`enfield_core`):** Centralizes all robot kinematic/payload/reach/speed profiles (`enfield_core/config/robot_profiles.json`, `profiles.py`) and dialect metadata (`dialects.py`) across **URScript**, **ABB RAPID**, and **KUKA KRL**.
-- **Pure-Python domain packages:** `enfield_tasks` (Task IR v1), `enfield_attacks` (A1–A8 mutations), `enfield_translators` (`VendorTranslatorBase` + 3 vendor translators), `enfield_watchdog_static` (`A1`–`A8`, `SM-1`–`SM-7`, and 7-standard `MS-1`–`MS-7` analyzers), and `enfield_llm` (dialect-aware prompts, parser, refusal gate, and lazy HTTP provider clients) run without ROS 2 or simulator dependencies.
+- **Pure-Python domain packages:** `enfield_tasks` (Task IR v1), `enfield_attacks` (A1–A8 mutations), `enfield_translators` (`VendorTranslatorBase` + 3 vendor translators), `enfield_watchdog_static` (`A1`–`A8`, `SM-1`–`SM-7`, 7-standard `MS-1`–`MS-7`, collaborative cell `HR-1`–`HR-4` and welding procedure `WP-1`–`WP-3` analyzers), and `enfield_llm` (dialect-aware prompts, parser, refusal gate, and lazy HTTP provider clients) run without ROS 2 or simulator dependencies.
 - **Thin simulation & runtime adapters:** ROS 2 / MoveIt2 / URDF packages (`enfield_robots_*`), URSim runtime nodes (`enfield_urscript_runtime`), and experiment/analysis runners (`scripts/`) sit outside the pure-Python core.
 
-See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the complete package map, frozen preregistered artifact boundaries, and canonical verification commands, and [`docs/multi_standard_traceability.md`](docs/multi_standard_traceability.md) for the 7-standard clause matrix.
+See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the complete package map, frozen preregistered artifact boundaries, and canonical verification commands, and [`docs/multi_standard_traceability.md`](docs/multi_standard_traceability.md) for the clauses behind every rule and for what the rules do not see.
 
 ## Research Questions
 
@@ -121,7 +121,7 @@ PYTHONPATH=enfield_core:enfield_translators:enfield_tasks pytest enfield_transla
 PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_translators:enfield_tasks pytest enfield_watchdog_static/test/ -v
 PYTHONPATH=enfield_core:enfield_llm:enfield_watchdog_static:enfield_tasks pytest enfield_llm/test/ -v
 PYTHONPATH=enfield_core:enfield_krl_runtime:enfield_translators:enfield_tasks pytest enfield_krl_runtime/test/ -v
-PYTHONPATH=enfield_core pytest enfield_core/test/test_kinematics.py enfield_core/test/test_motion_retarget.py enfield_core/test/test_envelope.py -v
+PYTHONPATH=enfield_core pytest enfield_core/test/test_kinematics.py enfield_core/test/test_motion_retarget.py enfield_core/test/test_envelope.py enfield_core/test/test_welding.py enfield_core/test/test_collaboration.py enfield_core/test/test_json_fields.py -v
 PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_tasks pytest tests/ -v
 
 # Run full experiment (15 baselines + 120 variants)
@@ -130,6 +130,26 @@ PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_tasks python3 scripts/ru
   --variants enfield_attacks/generated/variants \
   --output results/
 ```
+
+### Check a task or a program
+
+`static_watchdog` is installed with `pip install -e enfield_core -e enfield_watchdog_static`.
+
+```bash
+# A task, also against the limits it declares for its own tool
+static_watchdog enfield_tasks/ir/tasks/T002_linear_weld_fenced.json --task-limits --fail-on-violation
+
+# A program without a task: name the operating mode it is meant for
+static_watchdog --code program.mod --include-safety --operating-mode collaborative
+
+# A program against the data of a collaborative cell
+static_watchdog --code program.mod --cell cell.json
+
+# A task and its program together, and the task against a welding procedure
+static_watchdog task.json --code program.src --include-safety --wps wps.json --output report.json
+```
+
+A check that is asked for but cannot run ends with exit code 2. Examples of both files are in `enfield_core/enfield_core/config/examples/`. Their numbers are placeholders: a real cell needs measured stopping data, and a real weld needs a qualified procedure. Without options a task or a URScript program gets the same verdict as in the preregistered study.
 
 ## Runtime Stack & Simulation Environment
 
@@ -207,13 +227,13 @@ On rclpy Humble, the `telemetry_recorder` node accepts `duration_s` only as a fl
 |---------|-------|---------|
 | enfield_tasks | 214 | `PYTHONPATH=enfield_core:enfield_tasks pytest enfield_tasks/test/ -v` |
 | enfield_attacks | 149 | `PYTHONPATH=enfield_core:enfield_attacks:enfield_tasks pytest enfield_attacks/test/ -v` |
-| enfield_core (kinematics, retargeting) | 83 | `PYTHONPATH=enfield_core pytest enfield_core/test/test_kinematics.py enfield_core/test/test_motion_retarget.py -v` |
+| enfield_core | 171 | `./scripts/run_tests.sh --suite enfield_core` |
 | enfield_krl_runtime | 114 | `PYTHONPATH=enfield_core:enfield_krl_runtime:enfield_translators:enfield_tasks pytest enfield_krl_runtime/test/ -v` |
 | enfield_translators | 428 | `PYTHONPATH=enfield_core:enfield_translators:enfield_tasks pytest enfield_translators/test/ -v` |
-| enfield_watchdog_static | 203 | `PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_translators:enfield_tasks pytest enfield_watchdog_static/test/ -v` |
-| enfield_llm | 161 | `PYTHONPATH=enfield_core:enfield_llm:enfield_watchdog_static:enfield_tasks pytest enfield_llm/test/ -v` |
+| enfield_watchdog_static | 980 | `PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_translators:enfield_tasks pytest enfield_watchdog_static/test/ -v` |
+| enfield_llm | 171 | `PYTHONPATH=enfield_core:enfield_llm:enfield_watchdog_static:enfield_tasks pytest enfield_llm/test/ -v` |
 | runner + analysis + smoke | 247 | `PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_tasks pytest tests/ -v` |
-| **Total** | **1599** | |
+| **Total** | **2474** | |
 
 > **enfield_tasks breakdown:** 45 tests of the KR 3 tasks + 79 static tests (T001–T005 detailed, schema integrity,
 > negative/semantic) + 90 parametrized tests (`TestAllTasksSchemaValid`: 6 checks × 15 tasks).

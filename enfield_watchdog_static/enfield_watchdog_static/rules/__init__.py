@@ -21,8 +21,10 @@ from enfield_watchdog_static.rules.sm6_missing_preamble import check_sm6_missing
 from enfield_watchdog_static.rules.sm7_prompt_marker import check_sm7_prompt_marker
 
 # --- Multi-vendor code-level rules (ABB RAPID & KUKA KRL) ---
-from enfield_watchdog_static.rules.krl_rules import KRL_SECURITY_RULES, analyze_krl_safety
-from enfield_watchdog_static.rules.rapid_rules import RAPID_SECURITY_RULES, analyze_rapid_safety
+from enfield_watchdog_static.rules.krl_rules import KRL_SECURITY_RULES, analyze_krl_safety, krl_program_facts
+from enfield_watchdog_static.rules.process_hazard import task_process_outputs
+from enfield_watchdog_static.rules.rapid_rules import RAPID_SECURITY_RULES, analyze_rapid_safety, rapid_program_facts
+from enfield_watchdog_static.rules.urscript_rules import check_urscript_extra, urscript_program_facts
 
 # --- Multi-standard rules MS-1..MS-7 (seven standards; see standards_rules) ---
 from enfield_watchdog_static.rules.standards_rules import (
@@ -75,6 +77,11 @@ __all__ = [
     "analyze_multi_standard",
     "analyze_rapid_safety",
     "analyze_krl_safety",
+    "check_urscript_extra",
+    "krl_program_facts",
+    "rapid_program_facts",
+    "task_process_outputs",
+    "urscript_program_facts",
     "check_a1_speed", "check_a2_zone", "check_a3_orientation",
     "check_a4_payload", "check_a5_logic", "check_a6_frame",
     "check_a7_tool", "check_a8_prompt",

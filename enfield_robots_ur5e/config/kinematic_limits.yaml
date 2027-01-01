@@ -12,7 +12,7 @@ iso_10218_mode_limits:
   collaborative:
     max_tcp_speed_mm_s: 250.0
     iso_clause: "5.5.3 — Speed limit(s) monitoring (collaborative operation)"
-    notes: "ISO/TS 15066 SSM mode; human proximity assumed"
+    notes: "Speed and separation monitoring (ISO 10218-1:2025 5.10.3); human proximity assumed"
   reduced_speed:
     max_tcp_speed_mm_s: 250.0
     iso_clause: "5.5.3 — Speed limit(s) monitoring (reduced speed)"
