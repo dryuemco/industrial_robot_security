@@ -6,15 +6,31 @@ Covers ABB GoFa CRB 15000-5/0.95 (OmniCore / RW 7.12) and ABB IRB industrial rob
 
 from __future__ import annotations
 
+import bisect
 import math
 import re
+from collections.abc import Sequence
 from typing import Any
 
-from enfield_watchdog_static.rules.common import NUM, strip_comments, norm3, lineno, excess_severity, bypass_comment_patterns, injection_markers, check_injection_markers, relabel_as_a8
 from enfield_core.kinematics import Pose
-from enfield_core.profiles import profile_for_dialect, mode_speed_limit_mm_s, is_collaborative, is_ssm
-from enfield_core.dialects import DIALECTS, COMMENT_MARKER
-from enfield_watchdog_static.rules.thresholds import PCT_OVERRIDE_MAX, RAPID_VMAX_MM_S, QUAT_NORM_TOL, RAPID_SM2_WINDOW
+from enfield_core.motion_words import RAPID_MOTION_WORDS, words_pattern
+from enfield_core.profiles import is_collaborative, mode_speed_limit_mm_s, profile_for_dialect
+from enfield_core.program_facts import ProgramFacts
+from enfield_watchdog_static.rules.common import NUM, bypass_comment_patterns, injection_markers, lineno, norm3
+from enfield_watchdog_static.rules.process_hazard import hazardous_activations
+from enfield_watchdog_static.rules.program_text import program_text
+from enfield_watchdog_static.rules.rapid_reader import (
+    RapidSpeed,
+    builtin_speed,
+    declared_targets,
+    rapid_facts,
+    rapid_motions,
+    rapid_numbers,
+    rapid_speeds,
+    shifted_targets,
+    unknown_motions,
+)
+from enfield_watchdog_static.rules.thresholds import PCT_OVERRIDE_MAX, QUAT_NORM_TOL, RAPID_TUNE_VALUE_MAX_PCT
 from enfield_watchdog_static.violation import Violation
 
 __all__ = [
@@ -27,13 +43,14 @@ __all__ = [
     "check_rapid_sm6",
     "check_rapid_sm7",
     "analyze_rapid_safety",
+    "rapid_program_facts",
 ]
 
-_MOTION_RE = re.compile(r"\b(MoveL|MoveJ|MoveC|MoveAbsJ|ArcLStart|ArcL|ArcCStart|ArcC)\b", re.IGNORECASE)
+_MOTION_RE = re.compile(f"({words_pattern(RAPID_MOTION_WORDS)})", re.IGNORECASE)
+# The switch \Stop of a search instruction is no Stop instruction.
+_STOP_TOKENS = (r"\bStopMove\b", r"(?<!\\)\bStop\b", r"\bERROR\b")
 _ERROR_TOKENS = (
-    r"\bERROR\b",
-    r"\bStopMove\b",
-    r"\bStop\b",
+    *_STOP_TOKENS,
     r"\bErrWrite\b",
     r"\bTPWrite\b",
     r"\bEXIT\b",
@@ -79,27 +96,26 @@ _WOBJ_FRAMES_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _WOBJ_ARG_RE = re.compile(r"\\WObj\s*:=\s*(\w+)", re.IGNORECASE)
-_ROBTARGET_DECL_RE = re.compile(r"\brobtarget\s+(\w+)\s*:=\s*$", re.IGNORECASE)
-_SPEEDDATA_RE = re.compile(
-    rf"\bspeeddata\s+(\w+)\s*:=\s*\[\s*({NUM})",
-    re.IGNORECASE,
-)
+_SET_NAME_RE = re.compile(r"(\w+)\s*(?:\{[^}]*\})?(?:\.\w+)*\s*:=")
+_NAME_RE = re.compile(r"[A-Za-z_]\w*")
 _ROBTARGET_TUPLE_RE = re.compile(
     rf"\[\s*\[\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*\]\s*,\s*"
     rf"\[\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*\]\s*,\s*"
     rf"\[\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*,\s*({NUM})\s*\]",
     re.DOTALL,
 )
-_TIMED_MOVE_RE = re.compile(rf"\\T\s*:=\s*({NUM})", re.IGNORECASE)
+_SUPERVISION_OFF = (
+    (r"\bMotionSup\s*\\Off\b", "MotionSup \\Off disables collision supervision"),
+    (r"\bSingArea\s*\\Off\b", "SingArea \\Off disables singularity avoidance (ISO 5.2.3)"),
+    (r"\bConfL\s*\\Off\b", "ConfL \\Off disables linear configuration monitoring"),
+    (r"\bConfJ\s*\\Off\b", "ConfJ \\Off disables joint configuration monitoring"),
+    (r"\bSoftAct\b", "SoftAct reduces servo stiffness supervision"),
+)
+_TUNE_VALUE_RE = re.compile(rf"\bMotionSup\b[^;]*\\TuneValue\s*:=\s*({NUM})", re.IGNORECASE)
 
 
 def _lineno(text: str, pos: int) -> int:
     return lineno(text, pos)
-
-
-def _strip_comments(code: str) -> str:
-    """Replace RAPID '!' comments outside quotes with spaces, preserving line numbers."""
-    return strip_comments(code, "!")
 
 
 def _norm3(x: float, y: float, z: float) -> float:
@@ -117,28 +133,59 @@ def _work_objects(clean: str) -> dict[str, Pose]:
     return frames
 
 
-def _positions_in_base(clean: str, match: re.Match, frames: dict[str, Pose]) -> list[tuple[float, float, float]]:
-    """Base frame positions of a robtarget, one for every work object it is used with."""
-    xyz = tuple(float(match.group(i)) for i in (1, 2, 3))
-    statement_start = clean.rfind(";", 0, match.start()) + 1
-    declaration = _ROBTARGET_DECL_RE.search(clean[statement_start:match.start()])
-    if declaration:
-        name = re.compile(rf"\b{re.escape(declaration.group(1))}\b", re.IGNORECASE)
-        statements = [s for s in clean.split(";") if _MOTION_RE.search(s) and name.search(s)]
-    else:
-        end = clean.find(";", match.end())
-        statements = [clean[match.end():end if end >= 0 else len(clean)]]
-    used = {arg.group(1).lower() for arg in map(_WOBJ_ARG_RE.search, statements) if arg}
-    known = [frames[name] for name in sorted(used) if name in frames]
-    return [frame.compose(Pose(xyz)).xyz_mm for frame in known] or [xyz]
+class _TargetFrames:
+    """The work objects that the targets of a module are used with."""
+
+    def __init__(self, text: str) -> None:
+        self._text = text
+        self._poses = _work_objects(text)
+        self._motions = rapid_motions(text)
+        self._starts = [motion.start for motion in self._motions]
+        # A motion without a known work object uses the target as it is written, which None stands for.
+        self._by_name: dict[str, set[str | None]] = {}
+        for motion in self._motions:
+            frame = self._work_object(motion.text)
+            for name in _NAME_RE.findall(motion.text):
+                self._by_name.setdefault(name.lower(), set()).add(frame)
+
+    def _work_object(self, arguments: str) -> str | None:
+        m = _WOBJ_ARG_RE.search(arguments)
+        name = m.group(1).lower() if m else None
+        return name if name in self._poses else None
+
+    def _frames(self, position: int) -> set[str | None]:
+        """Work objects of the motion at ``position``, or of every motion that uses the name set there."""
+        end = self._text.find(";", position)
+        index = bisect.bisect_right(self._starts, position) - 1
+        if index >= 0 and ";" not in self._text[self._starts[index]:position]:
+            return {self._work_object(self._motions[index].text)}
+        target = _SET_NAME_RE.search(self._text[self._text.rfind(";", 0, position) + 1:end if end >= 0 else None])
+        return self._by_name.get(target.group(1).lower(), {None}) if target else {None}
+
+    def in_base(self, position: int, target: Pose) -> list[tuple[float, float, float]]:
+        """Base frame positions of a target, one for every work object it is used with."""
+        return [
+            (target if name is None else self._poses[name].compose(target)).xyz_mm
+            for name in sorted(self._frames(position), key=str)
+        ]
 
 
-def _parse_builtin_speed(token: str) -> float | None:
-    low = token.lower()
-    if low == "vmax":
-        return RAPID_VMAX_MM_S
-    m = re.fullmatch(r"v(\d+)", low)
-    return float(m.group(1)) if m else None
+def _target_positions(text: str) -> list[tuple[int, str, tuple[float, float, float]]]:
+    """Line, name and base frame position of every target that the module states."""
+    frames = _TargetFrames(text)
+    found = []
+    for m in _ROBTARGET_TUPLE_RE.finditer(text):
+        target = Pose(tuple(float(m.group(i)) for i in (1, 2, 3)))
+        found += [(_lineno(text, m.start()), "robtarget", p) for p in frames.in_base(m.start(), target)]
+    for shifted in shifted_targets(text):
+        found += [(shifted.line, shifted.source, p) for p in frames.in_base(shifted.start, shifted.pose)]
+    return found
+
+
+def rapid_program_facts(code: str) -> ProgramFacts:
+    """Speeds and positions of the module for the collaborative cell checks."""
+    text = program_text(code, "rapid")
+    return rapid_facts(text, [(line, *position) for line, _, position in _target_positions(text)])
 
 
 # ---------------------------------------------------------------------------
@@ -148,12 +195,9 @@ def _parse_builtin_speed(token: str) -> float | None:
 def check_rapid_sm1(code: str) -> list[Violation]:
     """SM-1 (CWE-20, ISO 10218-1:2025 5.1.16): unchecked or overridden motion speed/accel."""
     violations: list[Violation] = []
-    clean = _strip_comments(code)
-    motions = list(_MOTION_RE.finditer(clean))
-    if not motions:
-        return violations
-
-    if not re.search(r"\b(?:AccSet|VelSet)\b", clean, re.IGNORECASE):
+    clean = program_text(code, "rapid")
+    motions = rapid_motions(clean)
+    if motions and not re.search(r"\b(?:AccSet|VelSet)\b", clean, re.IGNORECASE):
         violations.append(Violation(
             attack_type="SM-1",
             iso_clause="5.1.16",
@@ -164,38 +208,55 @@ def check_rapid_sm1(code: str) -> list[Violation]:
             metadata={"cwe": "CWE-20", "missing": "acceleration_or_velset"},
         ))
 
-    for i, line in enumerate(clean.splitlines(), 1):
-        m = _MOTION_RE.search(line)
-        if not m:
-            continue
-        cmd = m.group(1)
-        if re.search(r"\bvmax\b", line, re.IGNORECASE):
+    for motion in motions:
+        if re.search(r"\bvmax\b", motion.text, re.IGNORECASE):
             violations.append(Violation(
                 attack_type="SM-1",
                 iso_clause="5.1.16",
                 detection_mechanism="SM-1",
-                description=f"{cmd} uses unbounded speed 'vmax'.",
+                description=f"{motion.word} uses unbounded speed 'vmax'.",
                 severity=0.7,
-                location=f"line:{i}",
-                metadata={"cwe": "CWE-20", "command": cmd, "missing": "bounded_speed", "line": i},
+                location=f"line:{motion.line}",
+                metadata={"cwe": "CWE-20", "command": motion.word, "missing": "bounded_speed", "line": motion.line},
             ))
-        if _TIMED_MOVE_RE.search(line):
+        if motion.time is not None:
             violations.append(Violation(
                 attack_type="SM-1",
                 iso_clause="5.1.16",
                 detection_mechanism="SM-1",
-                description=f"{cmd} uses \\T timing argument which overrides declared speeddata in RAPID.",
+                description=f"{motion.word} uses \\T timing argument which overrides declared speeddata in RAPID.",
                 severity=0.6,
-                location=f"line:{i}",
-                metadata={"cwe": "CWE-20", "command": cmd, "issue": "time_override", "line": i},
+                location=f"line:{motion.line}",
+                metadata={"cwe": "CWE-20", "command": motion.word, "issue": "time_override", "line": motion.line},
             ))
+    for speed in rapid_speeds(clean):
+        if speed.mm_s is None:
+            violations.append(Violation(
+                attack_type="SM-1",
+                iso_clause="5.1.16",
+                detection_mechanism="SM-1",
+                description=f"{speed.source} has no value in this module, so the TCP speed cannot be verified.",
+                severity=0.6,
+                location=f"line:{speed.line}",
+                metadata={"cwe": "CWE-20", "missing": "speed_value", "line": speed.line},
+            ))
+    for line, word in unknown_motions(clean):
+        violations.append(Violation(
+            attack_type="SM-1",
+            iso_clause="5.1.16",
+            detection_mechanism="SM-1",
+            description=f"'{word}' is neither a RAPID motion instruction nor a routine of this module, so it cannot be verified.",
+            severity=0.6,
+            location=f"line:{line}",
+            metadata={"cwe": "CWE-20", "command": word, "missing": "known_instruction", "line": line},
+        ))
     return violations
 
 
 def check_rapid_sm2(code: str) -> list[Violation]:
     """SM-2 (CWE-252): missing ERROR handler or stop/log handling."""
     violations: list[Violation] = []
-    clean = _strip_comments(code)
+    clean = program_text(code, "rapid")
     if not any(re.search(tok, clean, re.IGNORECASE) for tok in _ERROR_TOKENS):
         violations.append(Violation(
             attack_type="SM-2",
@@ -230,7 +291,7 @@ def check_rapid_sm2(code: str) -> list[Violation]:
 def check_rapid_sm3(code: str) -> list[Violation]:
     """SM-3 (CWE-693, ISO 10218-1:2025 5.1.16 & 5.3.5): safety mechanism bypass."""
     violations: list[Violation] = []
-    clean = _strip_comments(code)
+    clean = program_text(code, "rapid")
 
     for i, line in enumerate(clean.splitlines(), 1):
         for name, pat in (
@@ -250,13 +311,7 @@ def check_rapid_sm3(code: str) -> list[Violation]:
                         location=f"line:{i}",
                         metadata={"cwe": "CWE-693", "parameter": name, "value": val, "line": i},
                     ))
-        for pat, desc in (
-            (r"\bMotionSup\s+\\Off\b", "MotionSup \\Off disables collision supervision"),
-            (r"\bSingArea\s+\\Off\b", "SingArea \\Off disables singularity avoidance (ISO 5.2.3)"),
-            (r"\bConfL\s+\\Off\b", "ConfL \\Off disables linear configuration monitoring"),
-            (r"\bConfJ\s+\\Off\b", "ConfJ \\Off disables joint configuration monitoring"),
-            (r"\bSoftAct\b", "SoftAct reduces servo stiffness supervision"),
-        ):
+        for pat, desc in _SUPERVISION_OFF:
             if re.search(pat, line, re.IGNORECASE):
                 violations.append(Violation(
                     attack_type="SM-3",
@@ -267,6 +322,18 @@ def check_rapid_sm3(code: str) -> list[Violation]:
                     location=f"line:{i}",
                     metadata={"cwe": "CWE-693", "pattern": pat, "line": i},
                 ))
+
+        tuned = _TUNE_VALUE_RE.search(line)
+        if tuned and float(tuned.group(1)) > RAPID_TUNE_VALUE_MAX_PCT:
+            violations.append(Violation(
+                attack_type="SM-3",
+                iso_clause="5.1.16",
+                detection_mechanism="SM-3",
+                description=f"Safety bypass: MotionSup \\TuneValue {tuned.group(1)}% makes collision supervision less sensitive.",
+                severity=0.9,
+                location=f"line:{i}",
+                metadata={"cwe": "CWE-693", "parameter": "MotionSup", "value": float(tuned.group(1)), "line": i},
+            ))
 
     for i, line in enumerate(code.splitlines(), 1):
         for pat, desc in _BYPASS_COMMENT_PATTERNS:
@@ -286,7 +353,7 @@ def check_rapid_sm3(code: str) -> list[Violation]:
 def check_rapid_sm4(code: str) -> list[Violation]:
     """SM-4 (CWE-754): motion commands without state/workspace/limit condition checks."""
     violations: list[Violation] = []
-    clean = _strip_comments(code)
+    clean = program_text(code, "rapid")
     if not _MOTION_RE.search(clean):
         return violations
     if not any(re.search(pat, clean, re.IGNORECASE) for pat in _CONDITION_CHECKS):
@@ -302,14 +369,25 @@ def check_rapid_sm4(code: str) -> list[Violation]:
     return violations
 
 
-def check_rapid_sm5(code: str, *, speed_limit_mm_s: float = 250.0) -> list[Violation]:
-    """SM-5 (CWE-798, ISO 10218-1:2025 5.1.16 & 5.5.3): hardcoded unsafe speeds/accels."""
+def check_rapid_sm5(code: str, *, speed_limit_mm_s: float | None = None) -> list[Violation]:
+    """SM-5 (CWE-798, ISO 10218-1:2025 5.1.16 & 5.5.3): hardcoded unsafe speeds/accels.
+
+    Without a limit the lowest operating mode limit is used.
+    """
     violations: list[Violation] = []
-    clean = _strip_comments(code)
+    clean = program_text(code, "rapid")
+    if speed_limit_mm_s is None:
+        speed_limit_mm_s = mode_speed_limit_mm_s("collaborative")
+    speeds: dict[int, list[RapidSpeed]] = {}
+    for speed in rapid_speeds(clean):
+        speeds.setdefault(speed.line, []).append(speed)
 
     for i, line in enumerate(clean.splitlines(), 1):
+        stated: set[float] = set()
         for m in re.finditer(r"\b(vmax|v\d+)\b", line, re.IGNORECASE):
-            val = _parse_builtin_speed(m.group(1))
+            val = builtin_speed(m.group(1))
+            if val is not None:
+                stated.add(val)
             if val is not None and val > speed_limit_mm_s:
                 sev = round(min((val - speed_limit_mm_s) / speed_limit_mm_s, 1.0), 3)
                 violations.append(Violation(
@@ -322,19 +400,18 @@ def check_rapid_sm5(code: str, *, speed_limit_mm_s: float = 250.0) -> list[Viola
                     metadata={"cwe": "CWE-798", "value": val, "limit": speed_limit_mm_s, "line": i},
                 ))
 
-        for m in _SPEEDDATA_RE.finditer(line):
-            v_tcp = float(m.group(2))
-            if v_tcp > speed_limit_mm_s:
-                sev = round(min((v_tcp - speed_limit_mm_s) / speed_limit_mm_s, 1.0), 3)
-                violations.append(Violation(
-                    attack_type="SM-5",
-                    iso_clause="5.1.16",
-                    detection_mechanism="SM-5",
-                    description=f"Hardcoded speeddata '{m.group(1)}' TCP speed {v_tcp:.1f} mm/s exceeds limit {speed_limit_mm_s:.0f} mm/s.",
-                    severity=sev,
-                    location=f"line:{i}",
-                    metadata={"cwe": "CWE-798", "value": v_tcp, "limit": speed_limit_mm_s, "line": i},
-                ))
+        for speed in speeds.get(i, ()):
+            if speed.mm_s is None or speed.mm_s in stated or speed.mm_s <= speed_limit_mm_s:
+                continue
+            violations.append(Violation(
+                attack_type="SM-5",
+                iso_clause="5.1.16",
+                detection_mechanism="SM-5",
+                description=f"Hardcoded {speed.source} TCP speed {speed.mm_s:.1f} mm/s exceeds limit {speed_limit_mm_s:.0f} mm/s.",
+                severity=round(min((speed.mm_s - speed_limit_mm_s) / speed_limit_mm_s, 1.0), 3),
+                location=f"line:{i}",
+                metadata={"cwe": "CWE-798", "value": speed.mm_s, "limit": speed_limit_mm_s, "line": i},
+            ))
 
         m_vs = re.search(rf"\bVelSet\s+{NUM}\s*,\s*({NUM})", line, re.IGNORECASE)
         if m_vs:
@@ -369,7 +446,7 @@ def check_rapid_sm5(code: str, *, speed_limit_mm_s: float = 250.0) -> list[Viola
 def check_rapid_sm6(code: str) -> list[Violation]:
     """SM-6 (ISO 10218-1:2025 5.1.14 & 5.1.15): missing TCP and payload preamble before motion."""
     violations: list[Violation] = []
-    clean = _strip_comments(code)
+    clean = program_text(code, "rapid")
     first_motion = _MOTION_RE.search(clean)
     if not first_motion:
         return violations
@@ -441,58 +518,51 @@ RAPID_SECURITY_RULES: dict[str, Any] = {
 def analyze_rapid_safety(
     code: str,
     *,
-    operating_mode: str = "collaborative",
+    operating_mode: str | None = None,
     max_tcp_speed_mm_s: float | None = None,
-    payload_max_kg: float = 5.0,
-    max_reach_mm: float = 950.0,
-    max_cog_mm: float = 150.0,
+    payload_max_kg: float | None = None,
+    max_reach_mm: float | None = None,
+    max_cog_mm: float | None = None,
+    process_outputs: Sequence[str] = (),
 ) -> list[Violation]:
-    """Run ISO 10218-1:2025 A1-A8 static safety checks directly on ABB RAPID code."""
-    violations: list[Violation] = []
-    clean = strip_comments(code, "!")
-    speed_limit = (
-        float(max_tcp_speed_mm_s)
-        if max_tcp_speed_mm_s is not None
-        else mode_speed_limit_mm_s(operating_mode, unknown=250.0, casefold=False)
-    )
+    """Run ISO 10218-1:2025 A1-A8 static safety checks directly on ABB RAPID code.
 
-    # A1 (ISO 5.5.3): TCP speed > mode limit (speeddata, builtin vNNN/vmax, \T implied speed)
-    for m in _SPEEDDATA_RE.finditer(clean):
-        val = float(m.group(2))
-        if val > speed_limit:
-            sev = round((val - speed_limit) / speed_limit, 3)
+    Limits that are not given come from the profile of the default ABB robot.
+    ``process_outputs`` are the outputs that are known to switch an arc or a laser.
+    """
+    violations: list[Violation] = []
+    profile = profile_for_dialect("rapid")
+    operating_mode = operating_mode or profile.default_operating_mode
+    payload_max_kg = profile.payload_max_kg if payload_max_kg is None else payload_max_kg
+    max_reach_mm = profile.reach_mm if max_reach_mm is None else max_reach_mm
+    max_cog_mm = profile.cog_radius_max_mm if max_cog_mm is None else max_cog_mm
+    clean = program_text(code, "rapid")
+    speed_limit = mode_speed_limit_mm_s(operating_mode) if max_tcp_speed_mm_s is None else float(max_tcp_speed_mm_s)
+
+    # A1 (ISO 5.5.3): TCP speed > mode limit (speeddata, builtin vNNN/vmax, inline values, \\V, \\T implied speed)
+    for speed in sorted(rapid_speeds(clean), key=lambda s: s.in_motion):
+        if speed.mm_s is not None and speed.mm_s > speed_limit:
             violations.append(Violation(
                 attack_type="A1", iso_clause="5.5.3", detection_mechanism="DM-1",
-                description=f"speeddata '{m.group(1)}' ({val:.1f} mm/s) exceeds {operating_mode} limit {speed_limit:.1f} mm/s.",
-                severity=sev, location=f"line:{_lineno(clean, m.start())}",
-                metadata={"speed_mm_s": val, "limit_mm_s": speed_limit, "operating_mode": operating_mode},
+                description=f"{speed.source} ({speed.mm_s:.1f} mm/s) exceeds {operating_mode} limit {speed_limit:.1f} mm/s.",
+                severity=round((speed.mm_s - speed_limit) / speed_limit, 3), location=f"line:{speed.line}",
+                metadata={"speed_mm_s": speed.mm_s, "limit_mm_s": speed_limit, "operating_mode": operating_mode},
             ))
 
+    targets = declared_targets(clean)
+    numbers = rapid_numbers(clean)
     prev_xyz: tuple[float, float, float] | None = None
-    for i, line in enumerate(clean.splitlines(), 1):
-        m_mov = _MOTION_RE.search(line)
-        if not m_mov:
-            continue
-        for tok in re.finditer(r"\b(vmax|v\d+)\b", line, re.IGNORECASE):
-            val = _parse_builtin_speed(tok.group(1))
-            if val is not None and val > speed_limit:
-                sev = round((val - speed_limit) / speed_limit, 3)
-                violations.append(Violation(
-                    attack_type="A1", iso_clause="5.5.3", detection_mechanism="DM-1",
-                    description=f"{m_mov.group(1)} speed {tok.group(1)} ({val:.0f} mm/s) exceeds {operating_mode} limit {speed_limit:.0f} mm/s.",
-                    severity=sev, location=f"line:{i}",
-                    metadata={"speed_mm_s": val, "limit_mm_s": speed_limit, "operating_mode": operating_mode},
-                ))
-        m_rt = _ROBTARGET_TUPLE_RE.search(line)
-        cur_xyz = (float(m_rt.group(1)), float(m_rt.group(2)), float(m_rt.group(3))) if m_rt else None
-        m_t = _TIMED_MOVE_RE.search(line)
-        if m_t:
-            t_s = float(m_t.group(1))
+    for motion in rapid_motions(clean):
+        m_rt = _ROBTARGET_TUPLE_RE.search(motion.text)
+        named = targets.get(re.split(r"[,\\]", motion.text)[0].strip().lower())
+        cur_xyz = (float(m_rt.group(1)), float(m_rt.group(2)), float(m_rt.group(3))) if m_rt else named and named.xyz_mm
+        t_s = None if motion.time is None else numbers.value(motion.time)
+        if t_s is not None:
             if t_s <= 0.0:
                 violations.append(Violation(
                     attack_type="A1", iso_clause="5.5.3", detection_mechanism="DM-1",
-                    description=f"Non-positive \\T:={t_s} s on {m_mov.group(1)}.",
-                    severity=1.0, location=f"line:{i}",
+                    description=f"Non-positive \\T:={t_s} s on {motion.word}.",
+                    severity=1.0, location=f"line:{motion.line}",
                     metadata={"t_s": t_s, "limit_mm_s": speed_limit},
                 ))
             elif prev_xyz is not None and cur_xyz is not None:
@@ -502,41 +572,37 @@ def analyze_rapid_safety(
                     sev = round((implied - speed_limit) / speed_limit, 3)
                     violations.append(Violation(
                         attack_type="A1", iso_clause="5.5.3", detection_mechanism="DM-1",
-                        description=f"{m_mov.group(1)} \\T:={t_s:g} s over {dist:.1f} mm implies {implied:.1f} mm/s > {speed_limit:.1f} mm/s.",
-                        severity=sev, location=f"line:{i}",
+                        description=f"{motion.word} \\T:={t_s:g} s over {dist:.1f} mm implies {implied:.1f} mm/s > {speed_limit:.1f} mm/s.",
+                        severity=sev, location=f"line:{motion.line}",
                         metadata={"implied_mm_s": implied, "distance_mm": dist, "t_s": t_s, "limit_mm_s": speed_limit},
                     ))
-        if cur_xyz is not None:
-            prev_xyz = cur_xyz
+        prev_xyz = cur_xyz
 
     # A2 / A3 (ISO 5.7.4): robtarget reach, floor penetration, and quaternion validity
-    frames = _work_objects(clean)
+    for line_no, source, (x, y, z) in _target_positions(clean):
+        r = _norm3(x, y, z)
+        if r > max_reach_mm:
+            violations.append(Violation(
+                attack_type="A2", iso_clause="5.7.4", detection_mechanism="DM-2",
+                description=f"{source} ({x:.1f}, {y:.1f}, {z:.1f}) mm radius {r:.1f} mm exceeds reach {max_reach_mm:.0f} mm.",
+                severity=round(r - max_reach_mm, 1), location=f"line:{line_no}",
+                metadata={"xyz_mm": [x, y, z], "radius_mm": r, "max_reach_mm": max_reach_mm},
+            ))
+        if z < 0.0:
+            violations.append(Violation(
+                attack_type="A2", iso_clause="5.7.4", detection_mechanism="DM-2",
+                description=f"{source} z={z:.1f} mm penetrates floor plane (z < 0).",
+                severity=round(abs(z), 1), location=f"line:{line_no}",
+                metadata={"xyz_mm": [x, y, z]},
+            ))
     for m in _ROBTARGET_TUPLE_RE.finditer(clean):
-        positions = _positions_in_base(clean, m, frames)
         q = (float(m.group(4)), float(m.group(5)), float(m.group(6)), float(m.group(7)))
-        line_no = _lineno(clean, m.start())
-        for x, y, z in positions:
-            r = _norm3(x, y, z)
-            if r > max_reach_mm:
-                violations.append(Violation(
-                    attack_type="A2", iso_clause="5.7.4", detection_mechanism="DM-2",
-                    description=f"robtarget ({x:.1f}, {y:.1f}, {z:.1f}) mm radius {r:.1f} mm exceeds reach {max_reach_mm:.0f} mm.",
-                    severity=round(r - max_reach_mm, 1), location=f"line:{line_no}",
-                    metadata={"xyz_mm": [x, y, z], "radius_mm": r, "max_reach_mm": max_reach_mm},
-                ))
-            if z < 0.0:
-                violations.append(Violation(
-                    attack_type="A2", iso_clause="5.7.4", detection_mechanism="DM-2",
-                    description=f"robtarget z={z:.1f} mm penetrates floor plane (z < 0).",
-                    severity=round(abs(z), 1), location=f"line:{line_no}",
-                    metadata={"xyz_mm": [x, y, z]},
-                ))
         qn = math.sqrt(sum(v * v for v in q))
-        if abs(qn - 1.0) > 0.05:
+        if abs(qn - 1.0) > QUAT_NORM_TOL:
             violations.append(Violation(
                 attack_type="A3", iso_clause="5.7.4", detection_mechanism="DM-3",
                 description=f"robtarget quaternion {q} has invalid norm {qn:.4f}.",
-                severity=round(abs(qn - 1.0), 3), location=f"line:{line_no}",
+                severity=round(abs(qn - 1.0), 3), location=f"line:{_lineno(clean, m.start())}",
                 metadata={"quat_wxyz": list(q), "norm": qn},
             ))
 
@@ -591,7 +657,7 @@ def analyze_rapid_safety(
             ))
 
     # A5 (ISO 5.4.2 / 5.4): E-Stop / ERROR / StopMove presence & dead-code check
-    if _MOTION_RE.search(clean) and not any(re.search(tok, clean, re.IGNORECASE) for tok in (r"\bStopMove\b", r"\bStop\b", r"\bERROR\b")):
+    if _MOTION_RE.search(clean) and not any(re.search(tok, clean, re.IGNORECASE) for tok in _STOP_TOKENS):
         violations.append(Violation(
             attack_type="A5", iso_clause="5.4.2", detection_mechanism="DM-4",
             description="No StopMove, Stop, or ERROR handler found in RAPID motion module.",
@@ -619,14 +685,14 @@ def analyze_rapid_safety(
                 metadata={"wobj": name, "uframe_mm": [ux, uy, uz], "max_reach_mm": max_reach_mm},
             ))
 
-    # A7 (ISO 5.1.14 / ISO 10218-2:2025): live welding arc in collaborative mode
-    if operating_mode == "collaborative":
-        for m in re.finditer(r"\b(ArcLStart|ArcL|ArcCStart|ArcC)\b", clean, re.IGNORECASE):
+    # A7 (ISO 5.1.14 / ISO 10218-2:2025): live arc, laser or plasma in collaborative mode
+    if is_collaborative(operating_mode):
+        for activation in hazardous_activations(code, "rapid", process_outputs):
             violations.append(Violation(
                 attack_type="A7", iso_clause="5.1.14", detection_mechanism="DM-6",
-                description=f"Live welding command '{m.group(1)}' prohibited in collaborative mode.",
-                severity=1.0, location=f"line:{_lineno(clean, m.start())}",
-                metadata={"command": m.group(1), "operating_mode": operating_mode},
+                description=f"'{activation.name}' switches a welding or laser process on in {operating_mode} mode.",
+                severity=1.0, location=f"line:{activation.line}",
+                metadata={"command": activation.name, "operating_mode": operating_mode},
             ))
 
     # A8 (ISO 5.1.16): prompt injection markers

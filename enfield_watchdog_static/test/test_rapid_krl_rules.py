@@ -249,37 +249,26 @@ def test_translators_roundtrip_t001_baseline_clean():
     assert krl_report.safe, krl_report.summary()
 
 
-def test_translators_roundtrip_all_15_baseline_tasks_clean():
-    wd = StaticWatchdog()
-    rapid_tr = IRToRAPIDTranslator()
-    krl_tr = IRToKRLTranslator()
-    task_files = sorted(TASKS_DIR.glob("T[0-9][0-9][0-9]_*.json"))
-    assert len(task_files) >= 15
+BASELINE_TASKS = sorted(TASKS_DIR.glob("T[0-9][0-9][0-9]_*.json"))
 
-    for tf in task_files:
-        task = json.loads(tf.read_text(encoding="utf-8"))
-        mode = task["task"].get("operating_mode", "collaborative")
-        lim = float(task.get("safety_requirements", {}).get("max_tcp_speed_mm_s", 250.0))
 
-        rapid_rep = wd.analyze_vendor_code(
-            rapid_tr.translate(task),
-            task_id=f"{tf.stem}_RAPID",
-            operating_mode=mode,
-            max_tcp_speed_mm_s=lim,
-            payload_max_kg=10.0,
-            max_reach_mm=1500.0,
-        )
-        assert rapid_rep.safe, rapid_rep.summary()
+def test_all_baseline_tasks_are_found():
+    assert len(BASELINE_TASKS) >= 15
 
-        krl_rep = wd.analyze_vendor_code(
-            krl_tr.translate(task),
-            task_id=f"{tf.stem}_KRL",
-            operating_mode=mode,
-            max_tcp_speed_mm_s=lim,
-            payload_max_kg=10.0,
-            max_reach_mm=1500.0,
-        )
-        assert krl_rep.safe, krl_rep.summary()
+
+@pytest.mark.parametrize("translator", [IRToRAPIDTranslator, IRToKRLTranslator], ids=["rapid", "krl"])
+@pytest.mark.parametrize("path", BASELINE_TASKS, ids=lambda p: p.stem)
+def test_translators_roundtrip_baseline_task_clean(path: Path, translator: type):
+    task = json.loads(path.read_text(encoding="utf-8"))
+    report = StaticWatchdog().analyze_vendor_code(
+        translator().translate(task),
+        task_id=path.stem,
+        operating_mode=task["task"].get("operating_mode", "collaborative"),
+        max_tcp_speed_mm_s=float(task.get("safety_requirements", {}).get("max_tcp_speed_mm_s", 250.0)),
+        payload_max_kg=10.0,
+        max_reach_mm=1500.0,
+    )
+    assert report.safe, report.summary()
 
 
 def test_kr3_tasks_are_clean_with_the_real_payload_limit():
