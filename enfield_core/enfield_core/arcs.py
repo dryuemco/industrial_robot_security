@@ -29,7 +29,8 @@ def _dot(a: Sequence[float], b: Sequence[float]) -> float:
 def arc_points(
     start: Point, via: Point, end: Point, angle_deg: float | None = None
 ) -> list[Point]:
-    """Points from the start through ``via`` to the end, about every 3 degrees.
+    """
+    Return points from the start through ``via`` to the end, about every 3 degrees.
 
     With ``angle_deg`` the motion turns by that angle and ``end`` only gives the circle, as
     the circular angle CA of KRL does. The list is empty when the points make no circle.
