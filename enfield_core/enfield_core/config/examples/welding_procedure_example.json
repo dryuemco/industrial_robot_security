@@ -1,0 +1,14 @@
+{
+  "schema_version": 1.0,
+  "wps_id": "EXAMPLE-WPS-01",
+  "status": "Example values that match the numbers in T002. Not a qualified procedure, do not weld with it.",
+  "process": "135",
+  "current_a": [110.0, 130.0],
+  "voltage_v": [21.0, 23.0],
+  "wire_feed_m_min": [4.5, 5.5],
+  "travel_speed_mm_s": [45.0, 55.0],
+  "gas_flow_l_min": [10.0, 14.0],
+  "shielding_gas": "user to state",
+  "heat_input_kj_per_mm": [0.03, 0.06],
+  "qualification": null
+}

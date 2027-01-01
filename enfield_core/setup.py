@@ -26,5 +26,5 @@ setup(
             'watchdog_node = enfield_core.watchdog_node:main',
         ],
     },
-    package_data={"enfield_core": ["config/*.json"]},
+    package_data={"enfield_core": ["config/*.json", "config/examples/*.json"]},
 )
