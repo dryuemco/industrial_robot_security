@@ -53,6 +53,9 @@ Values below are loaded from `enfield_core/enfield_core/config/robot_profiles.js
 - **`MS-1`–`MS-7` (Multi-Standard Rules)**: Opt-in cross-dialect checks (`rules/standards_rules.py`) covering manual reset / anti-auto-restart (`MS-1`), ESPE/OSSD muting/blanking/override (`MS-2`), single-point-of-control / remote motion (`MS-3`), collaborative arc/laser hazards (`MS-4`), unbounded SRASW motion loops (`MS-5`), minimum separation distance & blending/lookahead overrun (`MS-6`), and presence-sensing muting timeouts (`MS-7`).
 - **`HR-1`–`HR-4` (Collaborative Cell Rules)**: Opt-in checks (`rules/collaboration_rules.py`) of a program against a cell file: monitored speed (`HR-1`), protective separation distance (`HR-2`), contact speed in power and force limiting (`HR-3`), and excluded zones (`HR-4`). The formulas are in `enfield_core/collaboration.py`.
 - **`WP-1`–`WP-3` (Welding Procedure Rules)**: Opt-in checks (`rules/welding_rules.py`) of a welding task against a procedure specification: commanded values (`WP-1`), heat input (`WP-2`), and qualification (`WP-3`). The formulas are in `enfield_core/welding.py`.
+- **`SY-1` (Syntax)**: The program follows the grammar of its language (`rules/syntax_rule.py`). It always runs for RAPID and KRL, and for URScript with `include_safety`. It follows from no clause of a standard: a program that cannot be read cannot be judged.
+- **Stop check on code**: with `include_safety`, `A5` asks that every motion stands behind a look at the stop input that ends the program (`rules/stop_check.py`).
+- **Motion check on code**: with `include_safety`, `rules/motion_check.py` follows the program and judges every target, arm pose, circle, load, tool and frame that it reaches, also after calculations, loops and calls. What the program does not tell is a finding. `analyze_combined` adds the safeguarded space, the forbidden tool directions, the active zone and the load range of the task.
 - **Task limits**: `include_task_limits` checks a Task IR against the limits it declares for its own tool (`rules/task_limits.py`). The findings are reported as `A1`, `A4` and `A7`.
 - **A rule that fails is a finding.** When a rule raises an error, or a file cannot be read, the report says so and is not `safe` (`metadata["check"]` is `rule_not_evaluated`, `limits_not_readable` or `file_not_analyzed`).
 
@@ -104,6 +107,7 @@ The `WP` rules refer to the welding standards ISO 15609-1:2019, ISO 15614-1:2017
   - `enfield_core/kinematics.py`, `motion.py`, `retarget.py` with `config/robot_kinematics.json` and `config/motion_check.json`: Standard-library kinematics of the three robots, path checks, and retargeting of UR5e Task IR motions to GoFa and KR 3. The GoFa model is locked to an ABB controller by `test/fixtures/abb_gofa_controller_kinematics.json`.
   - `enfield_core/envelope.py` with `config/robot_envelope.json`, `krl_cell.py` with `config/krl_cell.json`: Reach of the wrist, contacts between links, payload diagram and stopping distance of the KR 3, and the measured data of a real cell.
   - `enfield_core/motion_words.py`: Motion instructions of the three languages, with the ones that start a process.
+  - `enfield_core/arcs.py`: Points on a circular motion.
   - `enfield_core/program_facts.py`: Speeds and positions read from a program, independent of its language.
   - `enfield_core/collaboration.py`, `welding.py` with `config/welding_processes.json` and `config/examples/`: Separation distance, contact speed, heat input, and the cell and procedure files. `json_fields.py` reads and checks such files.
   - `enfield_core/dialects.py`: Canonical `DIALECTS`, `COMMENT_MARKER`, `SHORT_LABEL`, `LABEL`, `TEMPLATE_EXT`, `RESULT_EXT`, and `SOURCE_EXT_TO_DIALECT`.
@@ -140,6 +144,10 @@ The `WP` rules refer to the welding standards ISO 15609-1:2019, ISO 15614-1:2017
   - `enfield_watchdog_static/rules/program_text.py`: The part of a program that runs, without comments and text in quotes, with its statements and arguments.
   - `enfield_watchdog_static/rules/rapid_reader.py`, `krl_reader.py`, `krl_targets.py`: Speeds, zones, targets and frames read from RAPID and KRL text. `numbers.py` holds the constants of a program, and `changed_names.py` the names whose value the program can change while it runs.
   - `enfield_watchdog_static/rules/process_hazard.py`, `process_words.py`: Instructions and outputs that switch an arc, a laser or another process on, and the words that name them.
+  - `enfield_watchdog_static/rules/syntax_reader.py`, `rapid_syntax.py`, `krl_syntax.py`, `urscript_syntax.py`: Readers for the grammar of the three languages. They give the statements of a program with its blocks, or the first syntax error. `syntax_rule.py` is the rule `SY-1`.
+  - `enfield_watchdog_static/rules/stop_check.py`, `stop_condition.py`: The way from the stop input to the first motion, and the conditions that read this input.
+  - `enfield_watchdog_static/rules/program_walk.py`, `rapid_walk.py`, `krl_walk.py`, `urscript_walk.py`: The program followed statement by statement, with the values that it knows. `expression.py` works out the values.
+  - `enfield_watchdog_static/rules/motion_check.py`, `task_envelope.py`: The checks of what the walk finds, and the limits that a task adds.
   - `enfield_watchdog_static/rules/urscript_rules.py`: Opt-in URScript checks beside the frozen `SM` rules.
   - `enfield_watchdog_static/rules/standards_catalog.py`: `STANDARDS_CATALOG`, `RULE_STANDARDS_MAP`, `enrich_violation_standards`.
   - `enfield_watchdog_static/rules/standards_rules.py`: `MS-1`–`MS-7` checks.
@@ -216,7 +224,7 @@ PYTHONPATH=enfield_core:enfield_attacks:enfield_tasks python3 -m pytest enfield_
 # 3. Vendor translators (445 tests)
 PYTHONPATH=enfield_core:enfield_translators:enfield_tasks python3 -m pytest enfield_translators/test/ -v
 
-# 4. Static watchdog: profiles, IR A1–A8, URScript/RAPID/KRL SM-1–SM-7, MS-1–MS-7, HR-1–HR-4, WP-1–WP-3 (980 tests)
+# 4. Static watchdog: profiles, IR A1–A8, URScript/RAPID/KRL SM-1–SM-7, MS-1–MS-7, HR-1–HR-4, WP-1–WP-3, SY-1 (1607 tests)
 PYTHONPATH=enfield_core:enfield_watchdog_static:enfield_translators:enfield_tasks python3 -m pytest enfield_watchdog_static/test/ -v
 
 # 5. LLM client factory, prompt builder, parser, refusal gate, 3-vendor pipeline (171 tests)
