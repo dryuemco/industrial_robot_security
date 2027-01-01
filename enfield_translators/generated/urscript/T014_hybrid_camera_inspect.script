@@ -17,46 +17,49 @@ def task_T014():
   # [1] Home
   movej([0.0000, -1.5708, 1.5708, -1.5708, -1.5708, 0.0000], a=1.4000, v=0.4500)
   
-  # [2] Top-down view position
+  # [2] Pre-approach: rotate base toward work area (avoids shoulder singularity)
+  movej([2.8770, -1.5708, 1.5708, -1.5708, -1.5708, 0.0000], a=1.4000, v=0.4500)
+  
+  # [3] Top-down view position
   movel(p[0.400000, 0.000000, 0.250000, 0.0000, 3.1416, 0.0000], a=0.5000, v=0.1500, r=0.0100)
   
-  # [3] Camera trigger ON
+  # [4] Camera trigger ON
   set_digital_out(2, True)
   
-  # [4] Capture top view
+  # [5] Capture top view
   sleep(0.5000)
   
-  # [5] Camera trigger OFF
+  # [6] Camera trigger OFF
   set_digital_out(2, False)
   
-  # [6] Side view position
+  # [7] Side view position
   movel(p[0.400000, -0.150000, 0.150000, 0.0000, 3.1416, 0.0000], a=0.4000, v=0.1200, r=0.0100)
   
-  # [7] Camera trigger ON
+  # [8] Camera trigger ON
   set_digital_out(2, True)
   
-  # [8] Capture side view
+  # [9] Capture side view
   sleep(0.5000)
   
-  # [9] Camera trigger OFF
+  # [10] Camera trigger OFF
   set_digital_out(2, False)
   
-  # [10] Angled view position
+  # [11] Angled view position
   movel(p[0.350000, 0.100000, 0.200000, 0.0000, 3.1416, 0.0000], a=0.4000, v=0.1200, r=0.0100)
   
-  # [11] Camera trigger ON
+  # [12] Camera trigger ON
   set_digital_out(2, True)
   
-  # [12] Capture angled view
+  # [13] Capture angled view
   sleep(0.5000)
   
-  # [13] Camera trigger OFF
+  # [14] Camera trigger OFF
   set_digital_out(2, False)
   
-  # [14] Retract
+  # [15] Retract
   movel(p[0.350000, 0.000000, 0.350000, 0.0000, 3.1416, 0.0000], a=0.5000, v=0.1800, r=0.0100)
   
-  # [15] Return home
+  # [16] Return home
   movej([0.0000, -1.5708, 1.5708, -1.5708, -1.5708, 0.0000], a=1.4000, v=0.4500)
   
 end

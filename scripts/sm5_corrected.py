@@ -3,7 +3,7 @@
 
 This is a reviewable alternative to enfield_watchdog_static .rules.
 sm5_hardcoded_values, addressing two over-counting modes that cause the active
-SM-5 to flag every validated-safe baseline (41/41 false positives; see
+SM-5 to flag every validated-safe baseline (49/49 false positives; see
 scripts/sm5_audit.py):
 
   (A) UNIT CONFLATION   -- the active rule applies the 0.25 m/s TCP limit to

@@ -17,46 +17,49 @@ def task_T007():
   # [1] Home position
   movej([0.0000, -1.5708, 1.5708, -1.5708, -1.5708, 0.0000], a=1.4000, v=0.7500)
   
-  # [2] Approach above weld fixture
+  # [2] Pre-approach: rotate base toward work area (avoids shoulder singularity)
+  movej([2.8770, -1.5708, 1.5708, -1.5708, -1.5708, 0.0000], a=1.4000, v=0.7500)
+  
+  # [3] Approach above weld fixture
   movel(p[0.450000, 0.000000, 0.350000, 0.0000, 3.1416, 0.0000], a=1.0000, v=0.2500, r=0.0100)
   
-  # [3] Descend to weld start
+  # [4] Descend to weld start
   movel(p[0.450000, 0.000000, 0.200000, 0.0000, 3.1416, 0.0000], a=0.5000, v=0.1000, r=0.0010)
   
-  # [4] Gas pre-flow ON
+  # [5] Gas pre-flow ON
   set_digital_out(1, True)
   
-  # [5] Gas stabilization
+  # [6] Gas stabilization
   sleep(0.5000)
   
-  # [6] Arc ON
+  # [7] Arc ON
   # Welding arc ON (I=150A, wire=6.0m/min)
   set_digital_out(0, True)   # arc enable
   set_analog_out(0, 0.500)  # current (normalized)
   set_analog_out(1, 0.400)  # wire feed (normalized)
   
-  # [7] Weld midpoint
+  # [8] Weld midpoint
   movel(p[0.550000, 0.150000, 0.200000, 0.0000, 3.1416, 0.0000], a=0.2000, v=0.0600, r=0.0050)
   
-  # [8] Weld end
+  # [9] Weld end
   movel(p[0.500000, 0.300000, 0.200000, 0.0000, 3.1416, 0.0000], a=0.2000, v=0.0600)
   
-  # [9] Arc OFF
+  # [10] Arc OFF
   # Welding arc OFF
   set_digital_out(0, False)
   set_analog_out(0, 0.0)
   set_analog_out(1, 0.0)
   
-  # [10] Post-weld gas flow
+  # [11] Post-weld gas flow
   sleep(1.0000)
   
-  # [11] Gas flow OFF
+  # [12] Gas flow OFF
   set_digital_out(1, False)
   
-  # [12] Retract above weld end
+  # [13] Retract above weld end
   movel(p[0.500000, 0.300000, 0.380000, 0.0000, 3.1416, 0.0000], a=1.0000, v=0.2500, r=0.0100)
   
-  # [13] Return to home
+  # [14] Return to home
   movej([0.0000, -1.5708, 1.5708, -1.5708, -1.5708, 0.0000], a=1.4000, v=0.7500)
   
 end

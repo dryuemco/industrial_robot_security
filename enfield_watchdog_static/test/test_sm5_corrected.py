@@ -1,7 +1,7 @@
 # Copyright 2026 Yunus Emre Cogurcu - Apache-2.0
 """Tests for the CANDIDATE corrected SM-5 rule (scripts/sm5_corrected.py).
 
-Demonstrates that the corrected rule eliminates the 41/41 baseline false
+Demonstrates that the corrected rule eliminates the 49/49 baseline false
 positives while still catching genuine TCP-cap breaches. NOT a test of the
 active watchdog (which is unchanged).
 """

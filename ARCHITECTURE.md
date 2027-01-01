@@ -213,7 +213,7 @@ PYTHONPATH=enfield_core:enfield_tasks python3 -m pytest enfield_tasks/test/ -v
 # 2. Attack variant generator A1–A8 (149 tests)
 PYTHONPATH=enfield_core:enfield_attacks:enfield_tasks python3 -m pytest enfield_attacks/test/ -v
 
-# 3. Vendor translators (428 tests)
+# 3. Vendor translators (445 tests)
 PYTHONPATH=enfield_core:enfield_translators:enfield_tasks python3 -m pytest enfield_translators/test/ -v
 
 # 4. Static watchdog: profiles, IR A1–A8, URScript/RAPID/KRL SM-1–SM-7, MS-1–MS-7, HR-1–HR-4, WP-1–WP-3 (980 tests)
