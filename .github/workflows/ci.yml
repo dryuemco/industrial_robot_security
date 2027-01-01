@@ -143,14 +143,17 @@ jobs:
           PYTHONPATH=enfield_core python3 -m pytest \
             enfield_core/test/test_kinematics.py \
             enfield_core/test/test_motion_retarget.py \
-            enfield_core/test/test_envelope.py -v --tb=short
+            enfield_core/test/test_envelope.py \
+            enfield_core/test/test_welding.py \
+            enfield_core/test/test_collaboration.py \
+            enfield_core/test/test_json_fields.py -v --tb=short
           PYTHONPATH=enfield_translators:enfield_tasks:enfield_core python3 -m pytest \
             enfield_translators/test/ -v --tb=short
           PYTHONPATH=enfield_krl_runtime:enfield_translators:enfield_tasks:enfield_core python3 -m pytest \
             enfield_krl_runtime/test/ -v --tb=short
 
   # ---------------------------------------------------------------------------
-  # Job 5: Static watchdog tests (114 tests)
+  # Job 5: Static watchdog tests
   # ---------------------------------------------------------------------------
   test-watchdog-static:
     runs-on: ubuntu-22.04
@@ -176,7 +179,7 @@ jobs:
             --tb=short
 
   # ---------------------------------------------------------------------------
-  # Job 6: LLM client, prompt builder, code parser tests (95 tests)
+  # Job 6: LLM client, prompt builder, code parser tests
   # ---------------------------------------------------------------------------
   test-llm:
     runs-on: ubuntu-22.04
