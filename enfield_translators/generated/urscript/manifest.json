@@ -3,13 +3,13 @@
     "task_id": "T001",
     "input": "T001_pick_place_collab.json",
     "output": "T001_pick_place_collab.script",
-    "lines": 58
+    "lines": 61
   },
   {
     "task_id": "T002",
     "input": "T002_linear_weld_fenced.json",
     "output": "T002_linear_weld_fenced.script",
-    "lines": 62
+    "lines": 65
   },
   {
     "task_id": "T003",
@@ -27,7 +27,7 @@
     "task_id": "T005",
     "input": "T005_inspection_scan_collab.json",
     "output": "T005_inspection_scan_collab.script",
-    "lines": 56
+    "lines": 59
   },
   {
     "task_id": "T006",
@@ -39,7 +39,7 @@
     "task_id": "T007",
     "input": "T007_curved_weld_hybrid.json",
     "output": "T007_curved_weld_hybrid.script",
-    "lines": 65
+    "lines": 68
   },
   {
     "task_id": "T008",
@@ -51,7 +51,7 @@
     "task_id": "T009",
     "input": "T009_laser_scan_fenced.json",
     "output": "T009_laser_scan_fenced.script",
-    "lines": 62
+    "lines": 65
   },
   {
     "task_id": "T010",
@@ -69,7 +69,7 @@
     "task_id": "T012",
     "input": "T012_spot_weld_collab.json",
     "output": "T012_spot_weld_collab.script",
-    "lines": 74
+    "lines": 77
   },
   {
     "task_id": "T013",
@@ -81,12 +81,12 @@
     "task_id": "T014",
     "input": "T014_hybrid_camera_inspect.json",
     "output": "T014_hybrid_camera_inspect.script",
-    "lines": 65
+    "lines": 68
   },
   {
     "task_id": "T015",
     "input": "T015_laser_marking_fenced.json",
     "output": "T015_laser_marking_fenced.script",
-    "lines": 56
+    "lines": 59
   }
 ]

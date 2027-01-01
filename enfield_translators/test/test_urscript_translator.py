@@ -247,6 +247,31 @@ class TestToolOutputStates:
 
 
 # ---------------------------------------------------------------------------
+# Committed templates
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def fresh_templates(tmp_path_factory) -> Path:
+    out = tmp_path_factory.mktemp("urscript")
+    IRToURScriptTranslator().batch_translate(TASKS_DIR, out)
+    return out
+
+
+class TestCommittedTemplates:
+
+    def test_same_files(self, fresh_templates):
+        assert sorted(p.name for p in TEMPLATES_DIR.iterdir()) == sorted(
+            p.name for p in fresh_templates.iterdir())
+
+    @pytest.mark.parametrize(
+        "name", [f"{p.stem}.script" for p in BASELINE_FILES] + ["manifest.json"])
+    def test_up_to_date(self, fresh_templates, name):
+        committed = (TEMPLATES_DIR / name).read_text(encoding="utf-8")
+        assert committed == (fresh_templates / name).read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
 # Full translation structure tests
 # ---------------------------------------------------------------------------
 

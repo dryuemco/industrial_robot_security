@@ -132,7 +132,7 @@ class IRToURScriptTranslator:
             URScript program string.
         """
         path = Path(json_path)
-        with open(path, "r") as f:
+        with open(path, encoding="utf-8") as f:
             task = json.load(f)
         return self.translate(task)
 
@@ -153,7 +153,7 @@ class IRToURScriptTranslator:
         script = self.translate_file(json_path)
         out = Path(output_path)
         out.parent.mkdir(parents=True, exist_ok=True)
-        with open(out, "w") as f:
+        with open(out, "w", encoding="utf-8") as f:
             f.write(script)
         logger.info("Wrote %s (%d lines)", out, script.count("\n"))
         return out
@@ -182,13 +182,13 @@ class IRToURScriptTranslator:
 
         for jf in sorted(tasks_path.glob(pattern)):
             try:
-                with open(jf) as f:
+                with open(jf, encoding="utf-8") as f:
                     task = json.load(f)
                 task_id = task.get("task", {}).get("id", jf.stem)
                 script = self.translate(task)
 
                 out_file = out_path / f"{jf.stem}.script"
-                with open(out_file, "w") as f:
+                with open(out_file, "w", encoding="utf-8") as f:
                     f.write(script)
 
                 entry = {
@@ -205,7 +205,7 @@ class IRToURScriptTranslator:
 
         # Write manifest
         manifest_file = out_path / "manifest.json"
-        with open(manifest_file, "w") as f:
+        with open(manifest_file, "w", encoding="utf-8") as f:
             json.dump(manifest, f, indent=2)
         logger.info("Manifest: %s (%d files)", manifest_file, len(manifest))
 
